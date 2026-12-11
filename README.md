@@ -4,14 +4,32 @@ Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M
 
 ![PhotoFrame](.img/esp32-photoframe.png)
 
-> **About this fork.** This is a fork of [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe) at v2.23.0, made so that people who are not technical can use the frame. The firmware, the dithering and most of the web interface are the original author's work (MIT, see [License](#license)). This fork adds:
->
-> - **Sync mode**: press the wake button (BOOT on the Waveshare PhotoPainter) and the frame shows a QR code for its web page. Add photos from a phone, tap **End Sync**, and the frame puts a picture back and sleeps.
-> - **Photos are dithered in the phone's browser**, several at once, each with its own progress, into the album you choose (*On display* or *Storage*).
-> - **Panel safety rules**: the panel is refreshed at most once every 3 minutes and at least once every 24 hours, across sleep, power cuts and a lost clock.
-> - **A simpler web page**: the first page is only for photos; settings and firmware updates are on their own page (`/settings`). A purple theme, larger touch targets, and a one-time question for the time zone.
->
-> **Hardware:** the fork is built for the Waveshare PhotoPainter (7.3" Spectra 6). Other boards still build, but the fork has not been tested on any hardware yet, and the support labels below are the original author's. A short guide for the person using the frame is in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+## About this fork
+
+This is a fork of [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe), taken at v2.23.0. The firmware, the dithering and most of the web interface are the original author's work, released under the MIT license. All credit for that goes to Wei-Ning Huang and the project's contributors.
+
+**Why it was forked.** The stock firmware of a Waveshare PhotoPainter wants photos copied to an SD card already dithered, with a separate tool. The original project replaced it with something far better, but adding photos is still a job for someone who is comfortable with settings, schedules and cron rules. This fork is for the other person: someone who just wants to put photos on a frame from a phone, and then leave it alone. That goal changes enough of the everyday flow that it seemed better to build it as a fork, with its own releases, than to ask the original project to change direction.
+
+**What it adds**
+
+- **Sync mode.** Wake the frame with its button (BOOT on the PhotoPainter) and the screen shows a QR code for its web page. Add photos from a phone, tap **End Sync**, and the frame puts a picture back and goes to sleep. No SD card shuffling and no software to install.
+- **Photos are prepared in the phone's browser**, several at once, each with its own progress, and sent to an album you choose (*On display* or *Storage*). End Sync waits while a photo is still being saved.
+- **Panel safety rules.** The panel is refreshed at most once every 3 minutes and at least once every 24 hours, and this holds across sleep, power cuts, a lost clock and a crash mid-refresh. The QR screen is skipped if the panel was just refreshed.
+- **A simpler web page.** The first page is only for photos. Settings and firmware updates are on their own page (`/settings`), out of the way once the frame is set up. A new frame asks once whether to use the phone's time zone.
+- **Plain choices for the schedule.** Every few hours, twice a day, once a day or once a week, with quiet hours at night, said back in words. The detailed editor is still there under *More schedule options*.
+- **Plainer screens and wording**: black, white and yellow start-up screens, larger touch targets, a user guide ([docs/USER_GUIDE.md](docs/USER_GUIDE.md)) written for a non-technical reader, and a purple theme.
+- **Hardening and tests.** Limits and clearer refusals on uploads, and a larger test suite: host tests of the firmware logic under sanitizers, static analysis, web unit tests, and browser tests against a fake frame.
+
+**What it does not change.** The image processing, the REST API, the supported-board code and the rest of the original firmware are used as they are. Boards other than the PhotoPainter still build, but nothing here has been tested on them, and the support labels in the table below are the original author's.
+
+**Intentions**
+
+- Keep the original engine intact, and keep this fork small and easy to follow: changes are made for the sake of the *add photos from a phone and forget about it* flow, not to widen the feature list.
+- Stay open about what is the original's and what is new: the history keeps the original commits as they were, and the fork's changes are separate commits on top.
+- Follow upstream when it is practical to. There is no promise to merge every upstream change, and no wish to compete with the original project. If you need other boards, the image server, Home Assistant or an actively maintained mainline, use [the original](https://github.com/aitjcize/esp32-photoframe). Pieces that are useful beyond this fork's goals, such as the panel refresh guard or the upload hardening, may be offered back to it.
+- Be honest about status: this fork has not yet been tested on real hardware. The first tests on a Waveshare PhotoPainter are still to come, and what has been checked so far is the logic, in tests and simulations.
+
+Issues and pull requests are welcome on this repository.
 
 ## Key Features
 
