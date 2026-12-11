@@ -41,7 +41,10 @@ const photos = computed(() =>
     <template v-else-if="sync.ending">
       <div class="text-subtitle-1">Ending sync</div>
       <!-- Not a live region: it changes every second -->
-      <div v-if="sync.unreachable">The frame has probably gone to sleep. The sync is over.</div>
+      <div v-if="sync.unreachable">
+        The frame has stopped answering. It is probably putting its picture back and going to sleep,
+        which can take a few minutes. You can close this page.
+      </div>
       <div v-else-if="sync.refreshIn > 0">
         The screen changes in {{ countdown }}. The frame keeps its screen still for at least 3
         minutes after showing its address. You can close this page.

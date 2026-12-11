@@ -68,6 +68,28 @@ describe("sync store: state", () => {
     expect(store.active).toBe(true); // what was last known stays
   });
 
+  it("does not let a slow old answer undo a newer one", async () => {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    let calls = 0;
+    const { store } = storeWith({
+      "GET /api/sync": async () => {
+        calls++;
+        if (calls === 1) {
+          await gate; // the first question is answered last
+          return { ...SYNC, ending: false, can_end: true };
+        }
+        return { ...SYNC, ending: true, can_end: false };
+      },
+    });
+    const slow = store.refresh();
+    await store.refresh(); // the newer one: the frame is ending
+    release();
+    await slow;
+    expect(store.ending).toBe(true);
+    expect(store.canEnd).toBe(false);
+  });
+
   it("ignores a web page answered in place of the state", async () => {
     const { store } = storeWith({ "GET /api/sync": textResponse("<html></html>", 200) });
     await store.refresh();
@@ -115,6 +137,42 @@ describe("sync store: the page's busy report", () => {
     ]);
     await vi.advanceTimersByTimeAsync(30000);
     expect(fetch.to("POST /api/sync/busy")).toHaveLength(2);
+  });
+
+  it("sends a lost 'not busy' again, a few times, so the frame does not wait it out", async () => {
+    let failures = 2;
+    const { store, fetch } = storeWith({
+      "POST /api/sync/busy": (request) => {
+        if (request.body.busy === false && failures-- > 0) return new TypeError("Failed to fetch");
+        return { status: "success" };
+      },
+    });
+    store.setQueueBusy(true);
+    await vi.advanceTimersByTimeAsync(0);
+    store.setQueueBusy(false);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    const sent = fetch.to("POST /api/sync/busy").map((c) => c.body.busy);
+    expect(sent).toEqual([true, false, false, false]);
+    // Answered: no more
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(fetch.to("POST /api/sync/busy")).toHaveLength(4);
+  });
+
+  it("does not send a retried 'not busy' over work that began meanwhile", async () => {
+    const { store, fetch } = storeWith({
+      "POST /api/sync/busy": (request) =>
+        request.body.busy === false ? new TypeError("Failed to fetch") : { status: "success" },
+    });
+    store.setQueueBusy(true);
+    await vi.advanceTimersByTimeAsync(0);
+    store.setQueueBusy(false);
+    await vi.advanceTimersByTimeAsync(0);
+    store.setQueueBusy(true); // a new batch starts before the retry
+    await vi.advanceTimersByTimeAsync(2000);
+    const sent = fetch.to("POST /api/sync/busy").map((c) => c.body.busy);
+    expect(sent.slice(-1)).toEqual([true]);
   });
 
   it("says nothing new when the busy state did not change", () => {
@@ -277,6 +335,35 @@ describe("sync store: ending", () => {
     });
     await store.endSync();
     expect(store.ending).toBe(true);
+  });
+
+  it("sends one request for two quick taps on End Sync", async () => {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const { store, fetch } = storeWith({
+      "POST /api/sync/end": async () => {
+        await gate;
+        return { status: "ending", refresh_in: 120 };
+      },
+    });
+    await store.refresh();
+    const first = store.endSync();
+    expect(store.endInFlight).toBe(true);
+    expect(store.canEnd).toBe(false);
+    expect(await store.endSync()).toBe(false); // the second tap
+    release();
+    expect(await first).toBe(true);
+    expect(fetch.to("POST /api/sync/end")).toHaveLength(1);
+    expect(store.endInFlight).toBe(false);
+  });
+
+  it("lets End Sync be tried again after a refusal", async () => {
+    const { store, fetch } = storeWith({
+      "POST /api/sync/end": jsonResponse({ message: "A photo is still being saved." }, 409),
+    });
+    await store.endSync();
+    await store.endSync();
+    expect(fetch.to("POST /api/sync/end")).toHaveLength(2);
   });
 
   it("passes on the frame's reason when ending is refused", async () => {

@@ -119,14 +119,17 @@ describe("SyncBanner", () => {
     expect(endButton(wrapper).attributes("disabled")).toBeDefined();
   });
 
-  it("says the sync is over when the frame goes quiet while ending", async () => {
+  it("does not claim the sync is over, or a stale countdown, when the frame goes quiet while ending", async () => {
     const { wrapper } = await mounted({ ...SYNC, ending: true, can_end: false, refresh_in: 40 });
     vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": new TypeError("Failed to fetch") }));
     const sync = useSyncStore();
     await sync.refresh();
     await sync.refresh();
     await flushPromises();
-    expect(wrapper.text()).toContain("The frame has probably gone to sleep. The sync is over.");
+    expect(wrapper.text()).toContain("The frame has stopped answering");
+    expect(wrapper.text()).toContain("putting its picture back and going to sleep");
+    expect(wrapper.text()).not.toContain("The screen changes in");
+    expect(wrapper.text()).not.toContain("sync is over");
   });
 
   it("does not announce the countdown every second", async () => {

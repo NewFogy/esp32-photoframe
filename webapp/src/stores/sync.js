@@ -14,6 +14,9 @@ const HEARTBEAT_MS = 10000;
 const REQUEST_TIMEOUT_MS = 5000;
 // After this many failed polls in a row the frame is taken to be unreachable
 const UNREACHABLE_AFTER = 2;
+// A lost "I am idle again" is sent again this many times, this far apart
+const FALSE_RETRIES = 3;
+const FALSE_RETRY_MS = 2000;
 
 function withTimeout(init = {}, ms = REQUEST_TIMEOUT_MS) {
   return typeof AbortSignal !== "undefined" && AbortSignal.timeout
@@ -28,6 +31,7 @@ export const useSyncStore = defineStore("sync", () => {
   // Things on this page that are busy; the sync is not ended under any of them
   const busySources = ref({ queue: false, editor: false });
   const endError = ref("");
+  const endInFlight = ref(false); // End Sync sent, no answer yet
   const endRequested = ref(false); // End Sync accepted, until the frame says so too
 
   let polling = false;
@@ -36,6 +40,7 @@ export const useSyncStore = defineStore("sync", () => {
   let heartbeatTimer = null;
   let sendPending = null; // the latest busy report not yet sent
   let sending = false;
+  let falseRetries = 0;
 
   const unreachable = computed(() => failedPolls.value >= UNREACHABLE_AFTER);
   const busy = computed(() => busySources.value.queue || busySources.value.editor);
@@ -62,11 +67,17 @@ export const useSyncStore = defineStore("sync", () => {
         return "";
     }
   });
-  const canEnd = computed(() => !!state.value?.can_end && !busy.value && !ending.value);
+  const canEnd = computed(
+    () => !!state.value?.can_end && !busy.value && !ending.value && !endInFlight.value
+  );
+
+  let refreshSeq = 0; // answers come back in any order: only the latest question counts
 
   async function refresh() {
+    const mine = ++refreshSeq;
     try {
       const response = await fetch("/api/sync", withTimeout());
+      if (mine !== refreshSeq) return; // a newer question was asked meanwhile
       if (response.status === 404) {
         supported.value = false;
         state.value = null;
@@ -75,7 +86,9 @@ export const useSyncStore = defineStore("sync", () => {
       if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
         return;
       }
-      state.value = await response.json();
+      const next = await response.json();
+      if (mine !== refreshSeq) return;
+      state.value = next;
       supported.value = true;
       failedPolls.value = 0;
       if (state.value.ending || !state.value.active) endRequested.value = false;
@@ -102,8 +115,17 @@ export const useSyncStore = defineStore("sync", () => {
               body: JSON.stringify({ busy: value }),
             })
           );
+          falseRetries = 0;
         } catch {
-          // The next report tries again; the frame lets a lapsed one go on its own
+          // A "busy" report is repeated by the heartbeat. A "not busy" is not:
+          // lost, the frame would go on waiting for a page that is idle until its
+          // 30 s lapse, so it is tried again a few times
+          if (value === false && sendPending === null && falseRetries < FALSE_RETRIES) {
+            falseRetries++;
+            setTimeout(() => {
+              if (!busy.value && sendPending === null) sendBusy(false);
+            }, FALSE_RETRY_MS);
+          }
         }
       }
     } finally {
@@ -154,8 +176,19 @@ export const useSyncStore = defineStore("sync", () => {
   const setQueueBusy = (value) => setBusy("queue", value);
   const setEditorBusy = (value) => setBusy("editor", value);
 
-  // Returns whether the frame took the request
+  // Returns whether the frame took the request. A second tap while the first
+  // is on its way does nothing.
   async function endSync() {
+    if (endInFlight.value) return false;
+    endInFlight.value = true;
+    try {
+      return await sendEnd();
+    } finally {
+      endInFlight.value = false;
+    }
+  }
+
+  async function sendEnd() {
     endError.value = "";
     try {
       const response = await fetch("/api/sync/end", withTimeout({ method: "POST" }));
@@ -211,6 +244,7 @@ export const useSyncStore = defineStore("sync", () => {
     unreachable,
     queueBusy,
     endError,
+    endInFlight,
     active,
     ending,
     done,
