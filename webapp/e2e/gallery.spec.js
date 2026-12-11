@@ -10,6 +10,9 @@ const imageCard = (page, filename) =>
 test.describe("albums and gallery @mock", () => {
   test.beforeEach(async ({ page }) => {
     await openApp(page);
+    // The thumbnails load as they scroll into view, as a person scrolls down to
+    // them: the album box above the upload area puts them below a 720 px screen
+    await page.locator(".image-card").first().scrollIntoViewIfNeeded();
   });
 
   test("lists Default first and shows its pictures with thumbnails", async ({ page }) => {
