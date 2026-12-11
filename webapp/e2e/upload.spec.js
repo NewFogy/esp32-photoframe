@@ -67,6 +67,65 @@ test.describe("upload to an album @mock", () => {
     await expect(page.getByText("Photo style and adjustments")).toHaveCount(0);
   });
 
+  test("the photo's style is chosen under the photo, and changes what is sent", async ({
+    page,
+    mock,
+  }) => {
+    // What is sent when the style is left alone, to compare with
+    const sent = async (filename) => {
+      const pixels = await uploadedPixels(page.request, `Default/${filename}`);
+      const count = (index) => pixels.filter((p) => p === index).length;
+      return { pixels, red: count(3), green: count(6) };
+    };
+    const uploadNow = async () => {
+      const before = (await mock.state()).albums.Default.images.length;
+      await page.getByRole("button", { name: "Upload", exact: true }).click();
+      await expect
+        .poll(async () => (await mock.state()).albums.Default.images.length)
+        .toBe(before + 1);
+      return sent((await uploadedImage(mock, "Default")).filename);
+    };
+
+    await choosePhoto(page);
+    const balanced = await uploadNow();
+
+    await choosePhoto(page);
+    // Folded away until it is wanted
+    const panel = page.locator(".adjust-photo");
+    await expect(panel.getByRole("button", { name: "Grayscale" })).toBeHidden();
+    await panel.getByText("Photo style and adjustments").click();
+    await expect(panel.getByRole("button", { name: "Balanced (Default)" })).toHaveClass(
+      /v-btn--active/
+    );
+    await panel.getByRole("button", { name: "Grayscale" }).click();
+    await expect(panel.getByRole("button", { name: "Grayscale" })).toHaveClass(/v-btn--active/);
+    await expect(panel.getByRole("button", { name: "Balanced (Default)" })).not.toHaveClass(
+      /v-btn--active/
+    );
+    const gray = await uploadNow();
+
+    // The photo has red and green blocks: the default style keeps them, the
+    // grayscale one takes the colour out, so the same photo is sent differently
+    expect(balanced.red).toBeGreaterThan(1000);
+    expect(balanced.green).toBeGreaterThan(1000);
+    expect(gray.red + gray.green).toBeLessThan((balanced.red + balanced.green) / 3);
+  });
+
+  test("the editor's style box is folded away on a phone-sized screen too", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await choosePhoto(page);
+    const panel = page.locator(".adjust-photo");
+    await expect(panel.getByText("Photo style and adjustments")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Vivid" })).toBeHidden();
+    await panel.getByText("Photo style and adjustments").click();
+    await expect(panel.getByRole("button", { name: "Vivid" })).toBeVisible();
+    const widths = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      screen: window.innerWidth,
+    }));
+    expect(widths.page).toBeLessThanOrEqual(widths.screen);
+  });
+
   test("uploads into the album picked on the card", async ({ page, mock }) => {
     await choosePhoto(page);
     await selectOption(page, "Album", "Vacation");
