@@ -42,8 +42,32 @@ describe("time zone card", () => {
     browserIn("Asia/Tokyo");
     const { wrapper } = await mounted();
     expect(wrapper.find(".timezone-card").exists()).toBe(true);
-    expect(wrapper.text()).toContain("Is the frame in Asia/Tokyo?");
+    expect(wrapper.text()).toContain("Is the frame in Tokyo?");
     expect(wrapper.text()).toContain("One tap sets it to this phone's time zone");
+  });
+
+  it("names a city, not a region path with underscores", async () => {
+    browserIn("America/Los_Angeles");
+    const { wrapper } = await mounted();
+    expect(wrapper.text()).toContain("Is the frame in Los Angeles?");
+  });
+
+  it("does not ask when the phone is on GMT, which is the frame's UTC clock", async () => {
+    browserIn("Africa/Abidjan");
+    const { wrapper } = await mounted();
+    expect(wrapper.find(".timezone-card").exists()).toBe(false);
+  });
+
+  it("saves only the zone, not a draft left in the settings by the settings page", async () => {
+    browserIn("Asia/Tokyo");
+    const { wrapper, settings, fetch } = await mounted();
+    settings.deviceSettings.wifiPassword = "half-typed";
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === "Yes, set it")
+      .trigger("click");
+    await flushPromises();
+    expect(fetch.to("PATCH /api/config")[0].body).toEqual({ timezone: "JST-9" });
   });
 
   it("says nothing before the frame's settings have loaded", async () => {

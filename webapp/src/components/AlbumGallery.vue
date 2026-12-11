@@ -138,6 +138,7 @@ function getThumbnailUrl(image) {
             icon
             size="x-small"
             variant="text"
+            :aria-label="`Delete album ${album.name}`"
             @click.stop="confirmDeleteAlbum(album)"
           >
             <v-icon size="small"> mdi-close </v-icon>

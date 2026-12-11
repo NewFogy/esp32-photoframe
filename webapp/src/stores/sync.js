@@ -5,6 +5,7 @@
 
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
+import { timeoutSignal } from "../utils/timeout";
 
 const POLL_MS = 3000;
 const POLL_ENDING_MS = 1000; // a countdown to show
@@ -18,10 +19,10 @@ const UNREACHABLE_AFTER = 2;
 const FALSE_RETRIES = 3;
 const FALSE_RETRY_MS = 2000;
 
+// A request that has not answered by now is not going to (and, on a browser without
+// AbortSignal.timeout, still gets a limit: a hung "busy" report would hold back every later one)
 function withTimeout(init = {}, ms = REQUEST_TIMEOUT_MS) {
-  return typeof AbortSignal !== "undefined" && AbortSignal.timeout
-    ? { ...init, signal: AbortSignal.timeout(ms) }
-    : init;
+  return { ...init, signal: timeoutSignal(ms) };
 }
 
 export const useSyncStore = defineStore("sync", () => {
@@ -63,6 +64,8 @@ export const useSyncStore = defineStore("sync", () => {
         return "A photo is still being saved.";
       case "page_busy":
         return "Another page is still adding photos.";
+      case "starting":
+        return "The frame is still getting ready. Wait a moment.";
       default:
         return "";
     }
@@ -89,11 +92,14 @@ export const useSyncStore = defineStore("sync", () => {
       const next = await response.json();
       if (mine !== refreshSeq) return;
       state.value = next;
+      // A refusal from earlier no longer applies once ending is possible again
+      if (next.can_end && !endInFlight.value) endError.value = "";
       supported.value = true;
       failedPolls.value = 0;
       if (state.value.ending || !state.value.active) endRequested.value = false;
     } catch {
-      failedPolls.value++;
+      // An answer that was already superseded says nothing about the frame now
+      if (mine === refreshSeq) failedPolls.value++;
     }
   }
 
@@ -107,7 +113,7 @@ export const useSyncStore = defineStore("sync", () => {
         const value = sendPending;
         sendPending = null;
         try {
-          await fetch(
+          const reply = await fetch(
             "/api/sync/busy",
             withTimeout({
               method: "POST",
@@ -115,6 +121,8 @@ export const useSyncStore = defineStore("sync", () => {
               body: JSON.stringify({ busy: value }),
             })
           );
+          // The frame was too busy to take it (a refusal like 404 or 400 will not change on a retry)
+          if (reply.status >= 500) throw new Error(`HTTP ${reply.status}`);
           falseRetries = 0;
         } catch {
           // A "busy" report is repeated by the heartbeat. A "not busy" is not:
@@ -147,7 +155,7 @@ export const useSyncStore = defineStore("sync", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ busy: false }),
         keepalive: true,
-      });
+      }).catch(() => {});
     } catch {
       // nothing more can be done
     }

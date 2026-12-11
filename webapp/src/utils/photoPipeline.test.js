@@ -9,6 +9,7 @@ import {
   preparePhoto,
   unreadableMessage,
   uploadPrepared,
+  frameAnswers,
 } from "./photoPipeline.js";
 
 beforeEach(() => {
@@ -289,6 +290,32 @@ describe("uploadPrepared", () => {
     }
   });
 
+  it("marks a frame that does not answer as unreachable, so the rest of the batch stops", async () => {
+    const fetch = fakeFetch({
+      "POST /api/upload": new TypeError("Failed to fetch"),
+      "POST /api/keep_alive": new TypeError("Failed to fetch"),
+    });
+    const error = await uploadPrepared(prepared(), "A", fetch).catch((e) => e);
+    expect(error.unreachable).toBe(true);
+  });
+
+  it("does not stop the batch when the frame hung up on this photo but still answers", async () => {
+    const fetch = fakeFetch({
+      "POST /api/upload": new TypeError("Failed to fetch"),
+      "POST /api/keep_alive": { status: "ok" },
+    });
+    const error = await uploadPrepared(prepared(), "A", fetch).catch((e) => e);
+    expect(error.message).toMatch(/closed the connection/);
+    expect(error.unreachable).toBeUndefined();
+  });
+
+  it("does not mark a refusal as unreachable", async () => {
+    const fetch = fakeFetch({ "POST /api/upload": textResponse("Upload too large", 400) });
+    const error = await uploadPrepared(prepared(), "A", fetch).catch((e) => e);
+    expect(error.message).toMatch(/did not accept/);
+    expect(error.unreachable).toBeUndefined();
+  });
+
   it("says the frame could not be reached on a network failure", async () => {
     const fetch = fakeFetch({ "POST /api/upload": new TypeError("Failed to fetch") });
     await expect(uploadPrepared(prepared(), "A", fetch)).rejects.toThrow(
@@ -301,5 +328,17 @@ describe("describeRefusal", () => {
   it("cuts a long reason", async () => {
     const message = await describeRefusal(textResponse("x".repeat(500), 500));
     expect(message.length).toBeLessThan(260);
+  });
+});
+
+describe("frameAnswers", () => {
+  it("is true when the frame answers a small question, false when it does not", async () => {
+    expect(await frameAnswers(fakeFetch({ "POST /api/keep_alive": { status: "ok" } }))).toBe(true);
+    expect(await frameAnswers(fakeFetch({ "POST /api/keep_alive": textResponse("x", 503) }))).toBe(
+      false
+    );
+    expect(
+      await frameAnswers(fakeFetch({ "POST /api/keep_alive": new TypeError("Failed to fetch") }))
+    ).toBe(false);
   });
 });

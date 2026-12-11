@@ -39,7 +39,6 @@ const fileInput = ref(null);
 const uploading = ref(false);
 const uploadProgress = ref(0);
 const selectedFile = ref(null);
-const previewUrl = ref(null);
 const showPreview = ref(false);
 const processedResult = ref(null);
 const sourceCanvas = ref(null);
@@ -133,8 +132,6 @@ async function onFileSelected(event) {
 async function processFile(file) {
   selectedFile.value = file;
 
-  // Create preview URL
-  previewUrl.value = URL.createObjectURL(file);
   showPreview.value = true;
 
   // Load image and create source canvas for upload processing
@@ -149,9 +146,17 @@ async function processFile(file) {
 function loadImage(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
+    // The picture is decoded once loaded: the file need not stay pinned by its address
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = (error) => {
+      URL.revokeObjectURL(url);
+      reject(error);
+    };
+    img.src = url;
   });
 }
 
@@ -281,6 +286,17 @@ async function uploadImage(mode = "upload") {
         await appStore.loadImages(appStore.selectedAlbum);
       }
 
+      if (!isDirectDisplay && canSaveToAlbum.value) {
+        const album = appStore.albums.find((a) => a.name === appStore.selectedAlbum);
+        if (album && !album.enabled) {
+          // Saved, but the frame will not show it: say so, or the photo seems to vanish
+          showMessage(
+            `Saved to ${album.name}, which is in Storage. The frame shows it once you put the album on display.`,
+            "info"
+          );
+        }
+      }
+
       // Only reset if we are uploading or if we are in no-sdcard mode
       // If we are in display mode with sdcard, keep the UI open for adjustments
       if (!(canSaveToAlbum.value && mode === "display")) {
@@ -320,7 +336,6 @@ async function uploadImage(mode = "upload") {
 
 function resetUpload() {
   selectedFile.value = null;
-  previewUrl.value = null;
   showPreview.value = false;
   sourceCanvas.value = null;
   if (fileInput.value) {
@@ -623,7 +638,7 @@ onUnmounted(() => syncStore.setEditorBusy(false));
            sent at once with no editor to ask in. Not an alert's v-if chain. -->
       <v-select
         v-if="canSaveToAlbum && !showPreview && !appStore.systemInfoFailed"
-        v-model="appStore.selectedAlbum"
+        :model-value="appStore.selectedAlbum"
         :items="albumChoices"
         item-title="title"
         item-value="value"
@@ -631,8 +646,9 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         hint="An album that is On display is shown on the frame; one in Storage is only kept"
         persistent-hint
         variant="outlined"
-        density="compact"
+        density="comfortable"
         class="mb-4 album-choice"
+        @update:model-value="appStore.selectAlbum"
       />
 
       <!-- The frame's details did not load: where photos can go is not known -->
@@ -649,7 +665,12 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         class="upload-zone d-flex flex-column align-center justify-center pa-8"
         rounded
         border
+        role="button"
+        tabindex="0"
+        :aria-label="touchScreen ? 'Choose photos' : 'Choose photos to upload'"
         @click="triggerFileSelect"
+        @keydown.enter.prevent="triggerFileSelect"
+        @keydown.space.prevent="triggerFileSelect"
         @dragover.prevent
         @drop.prevent="onFileSelected({ target: { files: $event.dataTransfer.files } })"
       >
@@ -730,14 +751,17 @@ onUnmounted(() => syncStore.setEditorBusy(false));
       <v-spacer />
       <v-select
         v-if="canSaveToAlbum"
-        v-model="appStore.selectedAlbum"
-        :items="appStore.sortedAlbums.map((a) => a.name)"
+        :model-value="appStore.selectedAlbum"
+        :items="albumChoices"
+        item-title="title"
+        item-value="value"
         label="Album"
         variant="outlined"
-        density="compact"
+        density="comfortable"
         hide-details
-        style="max-width: 200px; min-width: 140px"
+        style="max-width: 260px; min-width: 160px"
         class="mr-2"
+        @update:model-value="appStore.selectAlbum"
       />
       <v-btn
         v-if="canSaveToAlbum"

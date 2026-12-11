@@ -4,7 +4,7 @@ import { defineComponent, h } from "vue";
 import { VApp } from "vuetify/components";
 import AppHeader from "./AppHeader.vue";
 import { useAppStore, useSettingsStore } from "../stores";
-import { fakeFetch } from "../test/fakeFetch.js";
+import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
 
 // v-app-bar needs a v-app around it
@@ -58,5 +58,28 @@ describe("AppHeader", () => {
     await wrapper.find('button[title="Rotate to next image"]').trigger("click");
     await flushPromises();
     expect(fetch.to("POST /api/rotate")).toHaveLength(1);
+  });
+
+  it("says why the picture did not change when the frame refuses (the panel was just refreshed)", async () => {
+    const fetch = fakeFetch({
+      "POST /api/rotate": textResponse(
+        "The panel was refreshed a moment ago. Try again in 90 seconds.",
+        429,
+        "text/plain"
+      ),
+    });
+    vi.stubGlobal("fetch", fetch);
+    const wrapper = mountApp(InApp, { attachTo: document.body });
+    await wrapper.find('button[title="Rotate to next image"]').trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain("Try again in 90 seconds");
+    wrapper.unmount();
+  });
+
+  it("says nothing when the picture changed", async () => {
+    const { wrapper } = mounted();
+    await wrapper.find('button[title="Rotate to next image"]').trigger("click");
+    await flushPromises();
+    expect(useAppStore().rotateMessage).toBe("");
   });
 });

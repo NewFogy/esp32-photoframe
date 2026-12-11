@@ -24,10 +24,14 @@ async function handleSleep() {
   sleepDialog.value = false;
 }
 
+const rotateNotice = ref(false);
+
 async function handleRotate() {
   rotating.value = true;
-  await appStore.rotateNow();
+  const changed = await appStore.rotateNow();
   rotating.value = false;
+  // A refusal (the panel was refreshed a moment ago) is said, not swallowed
+  rotateNotice.value = !changed;
 }
 
 function getBatteryColor(level) {
@@ -78,6 +82,10 @@ function getBatteryColor(level) {
       </v-chip>
     </template>
   </v-app-bar>
+
+  <v-snackbar v-model="rotateNotice" color="warning" timeout="6000" location="bottom">
+    {{ appStore.rotateMessage }}
+  </v-snackbar>
 
   <!-- Sleep Confirmation Dialog -->
   <v-dialog v-model="sleepDialog" max-width="400">

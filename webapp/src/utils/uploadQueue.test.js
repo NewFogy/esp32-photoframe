@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STATE, createUploadQueue, isWorking } from "./uploadQueue.js";
+import { PREPARE_LIMIT_MS, STATE, createUploadQueue, isWorking } from "./uploadQueue.js";
 
 const file = (name, size = 1000) => ({ name, size });
 
@@ -121,6 +121,24 @@ describe("upload queue", () => {
     queue.add([file("a.jpg"), file("b.jpg")]);
     await queue.whenIdle();
     expect(queue.items.map((i) => i.state)).toEqual([STATE.FAILED, STATE.SAVED]);
+  });
+
+  it("fails a photo that never finishes preparing, so it cannot hold the queue for ever", async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = createUploadQueue({
+        prepare: (f) => (f.name === "stuck.jpg" ? new Promise(() => {}) : Promise.resolve({})),
+        upload: async () => {},
+      });
+      queue.add([file("stuck.jpg"), file("next.jpg")]);
+      await vi.advanceTimersByTimeAsync(PREPARE_LIMIT_MS + 10);
+      await queue.whenIdle();
+      expect(queue.items.map((i) => i.state)).toEqual([STATE.FAILED, STATE.SAVED]);
+      expect(queue.items[0].error).toMatch(/too long to prepare/);
+      expect(queue.busy).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives a failure with no message a plain one", async () => {

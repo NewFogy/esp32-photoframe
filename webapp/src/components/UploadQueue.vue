@@ -96,10 +96,14 @@ const summary = computed(() => {
           <v-icon v-else icon="mdi-image-outline" color="grey" class="mr-3" />
         </template>
         <v-list-item-title>{{ item.name }}</v-list-item-title>
-        <v-list-item-subtitle :class="{ 'text-error': item.state === 'failed' }">
+        <!-- Not v-list-item-subtitle: its 60% opacity makes the failure text too faint to read -->
+        <div
+          class="text-body-2 queue-status"
+          :class="item.state === 'failed' ? 'text-error' : 'text-medium-emphasis'"
+        >
           {{ LABELS[item.state] }}<span v-if="item.error">: {{ item.error }}</span>
           <span v-if="item.album" class="ml-2 text-medium-emphasis">to {{ item.album }}</span>
-        </v-list-item-subtitle>
+        </div>
         <template #append>
           <v-btn
             v-if="item.state === 'failed'"

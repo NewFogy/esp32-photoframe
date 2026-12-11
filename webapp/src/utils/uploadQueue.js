@@ -22,6 +22,22 @@ export function isWorking(item) {
 // prepare(file, item) -> whatever upload() needs; upload(prepared, item) saves it.
 // Both may throw: the message becomes the photo's error. onChange(items) is
 // called after every change with a fresh copy of the list, for the UI.
+// A photo that cannot be decoded or packed in this long never will be (a phone out of memory
+// can leave the browser's decode or toBlob waiting for ever): it fails, instead of holding
+// the queue, End Sync and the heartbeat
+export const PREPARE_LIMIT_MS = 90_000;
+
+function withLimit(promise, ms) {
+  let timer;
+  const limit = new Promise((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("This photo took too long to prepare. Try a smaller photo.")),
+      ms
+    );
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
 export function createUploadQueue({ prepare, upload, onChange = () => {} }) {
   let items = [];
   let nextId = 1;
@@ -42,7 +58,7 @@ export function createUploadQueue({ prepare, upload, onChange = () => {} }) {
       if (!item) return;
       try {
         set(item, { state: STATE.PREPARING, error: "" });
-        const prepared = await prepare(item.file, item);
+        const prepared = await withLimit(prepare(item.file, item), PREPARE_LIMIT_MS);
         set(item, { state: STATE.UPLOADING });
         await upload(prepared, item);
         set(item, { state: STATE.SAVED });

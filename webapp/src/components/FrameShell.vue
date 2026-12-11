@@ -2,7 +2,7 @@
 // The frame around every page of the app: the top bar, the "device is asleep"
 // notice with the keep-alive that detects it, and the footer.
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { useAppStore } from "../stores";
+import { useAppStore, useSyncStore } from "../stores";
 import AppHeader from "./AppHeader.vue";
 
 defineProps({ maxWidth: { type: String, default: "1200px" } });
@@ -10,6 +10,7 @@ defineProps({ maxWidth: { type: String, default: "1200px" } });
 const emit = defineEmits(["visible"]);
 
 const appStore = useAppStore();
+const syncStore = useSyncStore();
 
 // Keep the device awake while the webapp is open and focused.
 // Pause polling when the tab is hidden, and ping immediately on re-focus.
@@ -21,6 +22,12 @@ let keepAliveInterval = null;
 let wakeRetryInterval = null;
 
 const deviceAsleep = ref(false);
+// The frame going quiet at the end of a sync is expected (it sleeps), and the banner says so:
+// a notice that cannot be closed would cover it
+const showAsleepNotice = computed({
+  get: () => deviceAsleep.value && !(syncStore.ending || syncStore.done),
+  set: (value) => (deviceAsleep.value = value),
+});
 const wakeupKeyName = computed(() => appStore.systemInfo.wakeup_key_name || "wake button");
 
 async function pingKeepAlive() {
@@ -98,7 +105,7 @@ onUnmounted(() => {
     </v-main>
 
     <!-- Device-asleep hint: shown when the device stops responding to keep-alive -->
-    <v-dialog v-model="deviceAsleep" max-width="440" persistent>
+    <v-dialog v-model="showAsleepNotice" max-width="440" persistent>
       <v-card>
         <v-card-title class="d-flex align-center">
           <v-icon icon="mdi-power-sleep" class="mr-2" />

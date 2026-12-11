@@ -17,6 +17,9 @@ const stubs = {
   AppHeader: true,
   SettingsPanel: true,
   OtaUpdate: true,
+  // Stubbed so that their absence from this page can be seen
+  ImageUpload: true,
+  AlbumGallery: { template: "<div class='album-gallery' />" },
   // No router here
   RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
 };

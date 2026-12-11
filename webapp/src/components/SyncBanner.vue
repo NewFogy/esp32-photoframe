@@ -73,7 +73,7 @@ const photos = computed(() =>
         <span v-else-if="sync.blockedReason" class="text-body-2" role="status">{{
           sync.blockedReason
         }}</span>
-        <span v-else-if="failed" class="text-body-2 text-warning-darken-2" role="status">
+        <span v-else-if="failed" class="text-body-2 text-warning" role="status">
           {{ failed === 1 ? "1 photo" : `${failed} photos` }} did not go through and will be left
           behind if you end the sync now.
         </span>

@@ -30,6 +30,8 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  // A new page starts at its top, not wherever the last one was scrolled to
+  scrollBehavior: () => ({ top: 0 }),
 });
 
 export default router;

@@ -4,26 +4,12 @@
 
 import { IDENTITY, orientCanvas } from "./orientation";
 import { uploadBaseName } from "./uploadName";
+import { isTimeout, timeoutSignal } from "./timeout";
 
 export const THUMBNAIL_MAX_DIM = 400;
 // The frame stops an upload after 120 s; a little longer than that, then give up
 export const UPLOAD_TIMEOUT_MS = 130000;
-
-// A signal that aborts after ms. AbortSignal.timeout is missing from browsers
-// older than Safari 16, where using it would fail every upload.
-export function timeoutSignal(ms) {
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(ms);
-  }
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
-}
-
-// Whether a fetch error is the timeout above (named differently by each way of making it)
-export function isTimeout(error) {
-  return !!error && (error.name === "TimeoutError" || error.name === "AbortError");
-}
+export { isTimeout, timeoutSignal };
 
 // An error whose message is already written for the person
 export class PhotoError extends Error {}
@@ -142,6 +128,19 @@ export async function preparePhoto(file, ctx, deps = {}) {
   }
 }
 
+// Whether the frame answers a small question right now
+export async function frameAnswers(fetchFn = fetch, timeoutMs = 4000) {
+  try {
+    const response = await fetchFn("/api/keep_alive", {
+      method: "POST",
+      signal: timeoutSignal(timeoutMs),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Send a prepared photo to an album. Throws an Error with a sentence for the
 // person: the frame's refusal, or that it could not be reached.
 export async function uploadPrepared(
@@ -164,7 +163,15 @@ export async function uploadPrepared(
       signal: timeoutSignal(timeoutMs),
     });
   } catch (error) {
-    // `unreachable`: the queue stops sending the rest of the batch
+    // A connection that died mid-upload is either a frame that is gone (every photo after
+    // this one would fail the same way) or a frame that refused this photo and hung up (the
+    // next photo may be fine). Asked, with a short question: `unreachable` stops the batch.
+    const alive = await frameAnswers(fetchFn);
+    if (alive) {
+      throw new Error(
+        "The frame closed the connection without taking the photo. Try it again, or a smaller photo."
+      );
+    }
     if (isTimeout(error)) {
       throw Object.assign(
         new Error("The frame took too long to answer. Check that it is awake and try again."),

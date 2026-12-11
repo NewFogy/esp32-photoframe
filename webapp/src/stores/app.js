@@ -228,12 +228,22 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
+  // What the frame said the last time it would not change the picture ("" after one that worked)
+  const rotateMessage = ref("");
+
   async function rotateNow() {
+    rotateMessage.value = "";
     try {
       const response = await fetch(`${API_BASE}/api/rotate`, { method: "POST" });
+      if (!response.ok) {
+        // 429: the panel was refreshed a moment ago, and the frame's words say for how long
+        const text = (await response.text().catch(() => "")).trim().slice(0, 200);
+        rotateMessage.value = text || "The frame could not change the picture.";
+      }
       return response.ok;
     } catch (error) {
       console.error("Failed to rotate:", error);
+      rotateMessage.value = "Could not reach the frame. Check that it is awake.";
       return false;
     }
   }
@@ -298,6 +308,7 @@ export const useAppStore = defineStore("app", () => {
     displayImage,
     enterSleep,
     rotateNow,
+    rotateMessage,
     keepAlive,
     loadSystemInfo,
   };

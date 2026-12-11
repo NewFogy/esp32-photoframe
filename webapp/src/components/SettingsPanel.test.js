@@ -4,6 +4,7 @@ import SettingsPanel from "./SettingsPanel.vue";
 import { useSettingsStore } from "../stores";
 import { fakeFetch, jsonResponse, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
+import { wideEdit } from "../utils/uiPrefs";
 
 async function mounted(routes = {}) {
   const fetch = fakeFetch({
@@ -317,5 +318,21 @@ describe("SettingsPanel import", () => {
     await choose(setup, JSON.stringify({ config }));
     await setup.performImport();
     expect(setup.saveMessage).toContain("k0, k1, k2, k3, k4, k5 and 2 more.");
+  });
+});
+
+describe("SettingsPanel Processing tab", () => {
+  it("shows its controls even when wide edit was once turned on (there is no preview here)", async () => {
+    wideEdit.value = true;
+    try {
+      const { wrapper, setup } = await mounted();
+      setup.activeTab = "processing";
+      useSettingsStore().activeSettingsTab = "processing";
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.find(".processing-controls").exists()).toBe(true);
+      expect(wrapper.text()).not.toContain("wide-edit mode");
+    } finally {
+      wideEdit.value = false;
+    }
   });
 });

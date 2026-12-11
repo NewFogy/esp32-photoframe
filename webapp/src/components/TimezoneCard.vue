@@ -24,6 +24,8 @@ const error = ref("");
 
 const zone = browserTimeZone();
 const rule = ruleForZone(zone);
+// "America/Los_Angeles" is a city to a person: "Los Angeles"
+const place = zone.split("/").pop().replaceAll("_", " ");
 
 // Only when the frame's settings loaded (or the default UTC would be taken for
 // a saved one), the frame is still on its factory zone, and the phone is
@@ -34,7 +36,9 @@ const shown = computed(
     settings.deviceSettingsLoaded &&
     settings.savedTimezone === "UTC0" &&
     rule !== null &&
-    rule !== "UTC0"
+    // UTC and GMT are the same clock: nothing to change
+    rule !== "UTC0" &&
+    rule !== "GMT0"
 );
 
 function dismiss() {
@@ -49,6 +53,9 @@ function dismiss() {
 async function setZone() {
   saving.value = true;
   error.value = "";
+  // From the frame as it is now: a draft left on the screen by the settings page (a Wi-Fi
+  // password half typed) must not be saved along with the time zone
+  await settings.loadDeviceSettings();
   settings.deviceSettings.timezone = rule;
   const result = await settings.saveDeviceSettings();
   saving.value = false;
@@ -71,7 +78,7 @@ async function setZone() {
     role="region"
     aria-label="Set the frame's time zone"
   >
-    <div class="text-subtitle-1">Is the frame in {{ zone.replaceAll("_", " ") }}?</div>
+    <div class="text-subtitle-1">Is the frame in {{ place }}?</div>
     <div>
       The frame changes its picture on a schedule, by its own clock. It does not know where it is
       yet. One tap sets it to this phone's time zone.

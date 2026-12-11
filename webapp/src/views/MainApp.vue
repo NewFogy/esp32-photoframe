@@ -105,7 +105,16 @@ onUnmounted(() => {
     />
 
     <template #footer-links>
-      <router-link to="/settings" class="text-body-2 text-medium-emphasis settings-link">
+      <!-- Not a way out of a photo that is open or being sent: that work would be lost -->
+      <span
+        v-if="syncStore.queueBusy"
+        class="text-body-2 text-disabled settings-link"
+        aria-disabled="true"
+        title="Finish adding photos first"
+      >
+        Settings
+      </span>
+      <router-link v-else to="/settings" class="text-body-2 text-medium-emphasis settings-link">
         Settings
       </router-link>
     </template>

@@ -90,6 +90,25 @@ describe("sync store: state", () => {
     expect(store.canEnd).toBe(false);
   });
 
+  it("does not count a failed poll that a newer answer already replaced", async () => {
+    let release;
+    const gate = new Promise((_resolve, reject) => (release = reject));
+    let calls = 0;
+    const { store } = storeWith({
+      "GET /api/sync": async () => {
+        calls++;
+        if (calls === 1) await gate; // the first question dies late
+        return SYNC;
+      },
+    });
+    const slow = store.refresh();
+    await store.refresh(); // answered
+    release(new TypeError("Failed to fetch"));
+    await slow;
+    await store.refresh();
+    expect(store.unreachable).toBe(false);
+  });
+
   it("ignores a web page answered in place of the state", async () => {
     const { store } = storeWith({ "GET /api/sync": textResponse("<html></html>", 200) });
     await store.refresh();
@@ -158,6 +177,29 @@ describe("sync store: the page's busy report", () => {
     // Answered: no more
     await vi.advanceTimersByTimeAsync(10000);
     expect(fetch.to("POST /api/sync/busy")).toHaveLength(4);
+  });
+
+  it("sends a 'not busy' again when the frame answered with a server error", async () => {
+    let failures = 1;
+    const { store, fetch } = storeWith({
+      "POST /api/sync/busy": (request) =>
+        request.body.busy === false && failures-- > 0
+          ? textResponse("busy", 503)
+          : { status: "success" },
+    });
+    store.setQueueBusy(true);
+    await vi.advanceTimersByTimeAsync(0);
+    store.setQueueBusy(false);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetch.to("POST /api/sync/busy").map((c) => c.body.busy)).toEqual([true, false, false]);
+  });
+
+  it("has a limit on its requests even without AbortSignal.timeout", async () => {
+    vi.stubGlobal("AbortSignal", {});
+    const { store, fetch } = storeWith();
+    await store.refresh();
+    expect(fetch.mock.calls[0][1].signal).toBeDefined();
   });
 
   it("does not send a retried 'not busy' over work that began meanwhile", async () => {
@@ -335,6 +377,28 @@ describe("sync store: ending", () => {
     });
     await store.endSync();
     expect(store.ending).toBe(true);
+  });
+
+  it("forgets a refusal once ending is possible again", async () => {
+    let canEnd = false;
+    const { store } = storeWith({
+      "GET /api/sync": () => ({ ...SYNC, can_end: canEnd, blocked: canEnd ? "ok" : "uploading" }),
+      "POST /api/sync/end": jsonResponse({ message: "A photo is still being saved." }, 409),
+    });
+    await store.refresh();
+    await store.endSync();
+    expect(store.endError).toBe("A photo is still being saved.");
+    canEnd = true;
+    await store.refresh();
+    expect(store.endError).toBe("");
+  });
+
+  it("explains that the frame is still getting ready", async () => {
+    const { store } = storeWith({
+      "GET /api/sync": { ...SYNC, can_end: false, blocked: "starting" },
+    });
+    await store.refresh();
+    expect(store.blockedReason).toBe("The frame is still getting ready. Wait a moment.");
   });
 
   it("sends one request for two quick taps on End Sync", async () => {

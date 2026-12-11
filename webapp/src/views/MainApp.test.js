@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MainApp from "./MainApp.vue";
 import { getPreset } from "@aitjcize/epaper-image-convert";
-import { useSettingsStore } from "../stores";
+import { useSettingsStore, useSyncStore } from "../stores";
 import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import { mountApp } from "../test/mount.js";
 
@@ -22,6 +22,9 @@ const stubs = {
   AlbumGallery: { template: "<div class='album-gallery' />" },
   ImageUpload: true,
   TimezoneCard: true,
+  // Stubbed so that their absence from the page can be seen
+  SettingsPanel: true,
+  OtaUpdate: true,
   // No router here: the link is only looked at
   RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
 };
@@ -287,6 +290,19 @@ describe("MainApp", () => {
       expect(wrapper.find("settings-panel-stub").exists()).toBe(false);
       expect(wrapper.find("ota-update-stub").exists()).toBe(false);
       expect(wrapper.find(".settings-toggle").exists()).toBe(false);
+    });
+
+    it("does not offer the way to the settings while photos are being worked on", async () => {
+      frame();
+      const wrapper = await mounted();
+      useSyncStore().setQueueBusy(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const link = wrapper.find(".v-footer .settings-link");
+      expect(link.element.tagName).not.toBe("A");
+      expect(link.attributes("aria-disabled")).toBe("true");
+      useSyncStore().setQueueBusy(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.find(".v-footer a.settings-link").exists()).toBe(true);
     });
 
     it("keeps the way to the settings small, in the footer", async () => {

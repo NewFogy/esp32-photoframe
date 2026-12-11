@@ -346,6 +346,20 @@ describe("uploading", () => {
       expect(choice.text()).toContain("Trips & Hikes (Storage)");
     });
 
+    it("choosing an album in that box also shows that album's photos below", async () => {
+      const { wrapper, app, fetch } = await mounted({ "GET /api/images": [] });
+      app.albums = [
+        { name: "Default", enabled: true },
+        { name: "Holiday", enabled: true },
+      ];
+      await vi.advanceTimersByTimeAsync(0);
+      const choice = wrapper.findComponent(".album-choice");
+      choice.vm.$emit("update:modelValue", "Holiday");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.selectedAlbum).toBe("Holiday");
+      expect(fetch.to("GET /api/images").some((c) => c.query.album === "Holiday")).toBe(true);
+    });
+
     it("sends the batch to the album chosen in that box", async () => {
       const { wrapper, app } = await mounted();
       app.albums = [
@@ -380,6 +394,38 @@ describe("uploading", () => {
       expect(snackbar()).toContain("Several photos can only be added to a frame with an SD card");
       expect(wrapper.text()).not.toContain("Choose several photos");
     });
+  });
+
+  it("says a photo uploaded to an album in Storage will not be shown yet", async () => {
+    const { wrapper, app } = await mounted();
+    app.albums = [{ name: "Trips & Hikes", enabled: false }];
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).toContain("Saved to Trips & Hikes, which is in Storage");
+  });
+
+  it("says nothing of the kind for an album that is on display", async () => {
+    const { wrapper, app } = await mounted();
+    app.albums = [{ name: "Trips & Hikes", enabled: true }];
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).not.toContain("in Storage");
+  });
+
+  it("can be used from the keyboard: the choose-photos area is a button", async () => {
+    const { wrapper } = await mounted();
+    const zone = wrapper.find(".upload-zone");
+    expect(zone.attributes("role")).toBe("button");
+    expect(zone.attributes("tabindex")).toBe("0");
+  });
+
+  it("does not keep the photo's file pinned by an address after it is read", async () => {
+    URL.revokeObjectURL = vi.fn();
+    const { wrapper } = await mounted();
+    await choosePhoto(wrapper);
+    expect(URL.revokeObjectURL).toHaveBeenCalled();
   });
 
   it("keeps the photo when the frame refuses it", async () => {

@@ -42,7 +42,7 @@ export default createVuetify({
           // Yellow, like the warning bar on the frame's own screen. As a fill it takes
           // dark text (Vuetify picks it); as text it is too pale, see styles/theme.css
           success: "#f5c400",
-          warning: "#85692a",
+          warning: "#775e25",
         },
       },
     },
