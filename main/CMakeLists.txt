@@ -23,6 +23,7 @@ set(SOURCES
     "network_backoff.c"
     "ota_policy.c"
     "ota_manager.c"
+    "panel_guard.c"
     "panel_hint.c"
     "panel_hint_format.c"
     "panel_store.c"

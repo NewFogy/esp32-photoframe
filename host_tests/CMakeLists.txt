@@ -141,6 +141,25 @@ target_include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/../main
 )
 
+# Panel refresh limits: 180 s minimum gap, 24 h maximum
+add_executable(
+  panel_guard_test
+  test_panel_guard.cpp
+  ../main/panel_guard.c
+)
+
+target_link_libraries(
+  panel_guard_test
+  GTest::gtest_main
+)
+
+target_include_directories(
+  panel_guard_test
+  PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../main
+)
+
 # Random rotation picks during the album walk instead of listing every path (#165)
 add_executable(
   image_pick_test
@@ -277,6 +296,7 @@ gtest_discover_tests(cron_test)
 gtest_discover_tests(wake_schedule_test)
 gtest_discover_tests(http_auth_test)
 gtest_discover_tests(network_backoff_test)
+gtest_discover_tests(panel_guard_test)
 gtest_discover_tests(image_pick_test)
 gtest_discover_tests(crash_record_test)
 gtest_discover_tests(epaper_row_test)
