@@ -5,6 +5,8 @@ import PaletteCalibration from "./PaletteCalibration.vue";
 import GrayscaleCalibration from "./GrayscaleCalibration.vue";
 import ProcessingControls from "./ProcessingControls.vue";
 import RotationSchedule from "./RotationSchedule.vue";
+import SimpleSchedule from "./SimpleSchedule.vue";
+import { simpleFromCron } from "../utils/simpleSchedule";
 import LastCrash from "./LastCrash.vue";
 import PanelSelect from "./PanelSelect.vue";
 import { isValidCron } from "../utils/cron";
@@ -39,6 +41,18 @@ const browserZoneKnown = ruleForZone(browserZone) !== null;
 const showAdvancedTz = ref(false);
 const trustingCert = ref(false);
 const trustCertResult = ref(null); // { ok, text }
+// "More schedule options" starts open only for a schedule the plain choices cannot say (judged
+// once the frame's own schedule has loaded)
+const scheduleOptionsOpen = ref(undefined);
+watch(
+  () => settingsStore.deviceSettingsLoaded,
+  (loaded) => {
+    if (loaded && simpleFromCron(settingsStore.deviceSettings.rotateCron).kind === "custom") {
+      scheduleOptionsOpen.value = "more";
+    }
+  },
+  { immediate: true }
+);
 
 // Re-runs the frame's trust decision for the current image URL (needed after a
 // self-signed server changed its certificate; saving an unchanged URL does nothing).
@@ -802,17 +816,37 @@ async function performFactoryReset() {
           <v-tabs-window-item value="autoRotate">
             <v-switch
               v-model="settingsStore.deviceSettings.autoRotate"
-              label="Enable Auto-Rotate"
+              label="Change the picture on a schedule"
+              hint="Off: the picture only changes when someone asks (the next-picture button or the page)."
+              persistent-hint
               color="primary"
               class="mb-2"
               hide-details
             />
 
             <div class="ml-10">
-              <RotationSchedule
+              <SimpleSchedule
                 v-model="settingsStore.deviceSettings.rotateCron"
                 :disabled="!settingsStore.deviceSettings.autoRotate"
               />
+
+              <!-- The detailed editor: several schedules, days of the week, minutes, raw rules.
+                   Open by itself when the schedule is more than the choices above can say. -->
+              <v-expansion-panels
+                v-model="scheduleOptionsOpen"
+                variant="accordion"
+                class="mt-4 schedule-options"
+              >
+                <v-expansion-panel eager value="more">
+                  <v-expansion-panel-title>More schedule options</v-expansion-panel-title>
+                  <v-expansion-panel-text>
+                    <RotationSchedule
+                      v-model="settingsStore.deviceSettings.rotateCron"
+                      :disabled="!settingsStore.deviceSettings.autoRotate"
+                    />
+                  </v-expansion-panel-text>
+                </v-expansion-panel>
+              </v-expansion-panels>
 
               <v-select
                 v-model="settingsStore.deviceSettings.rotationMode"
@@ -973,7 +1007,9 @@ async function performFactoryReset() {
           <v-tabs-window-item value="power">
             <v-switch
               v-model="settingsStore.deviceSettings.deepSleepEnabled"
-              label="Enable Deep Sleep"
+              label="Sleep between changes to save the battery"
+              hint="The frame sleeps most of the time and wakes only to change the picture, so a battery lasts months. While it sleeps its page does not open: press the wake button first. Turn this off only for a frame that is always plugged in."
+              persistent-hint
               color="primary"
               class="mb-4"
             />
@@ -984,9 +1020,9 @@ async function performFactoryReset() {
                 type="warning"
                 variant="tonal"
               >
-                <strong>Power Consumption Notice</strong><br />
-                Disabling deep sleep keeps the HTTP server accessible but significantly increases
-                power consumption. Only disable if permanently powered via USB.
+                <strong>Uses much more power</strong><br />
+                With sleep off the page is always reachable, but the frame uses far more power. Only
+                for a frame that is always plugged in.
               </v-alert>
             </v-expand-transition>
 

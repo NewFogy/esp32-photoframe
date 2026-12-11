@@ -53,6 +53,15 @@ small **Settings** link at the very bottom. You will rarely need it after the
 first setup. A new frame asks once, at the top of the photo page, whether to
 use your phone's time zone: tap **Yes, set it**.
 
+## When does the picture change?
+
+On the settings page (the small **Settings** link at the bottom), open the
+**Auto Rotate** tab. Pick how often: every few hours, twice a day, once a day
+or once a week. For "every few hours" you can switch on **Quiet hours**, so the
+picture does not change at night. The page says in words what you picked and
+when the next changes are. The times follow the frame's time zone. Whatever you
+pick, the frame also redraws its picture about once a day: the screen needs it.
+
 ## Change the picture now
 
 Press the **KEY** button, or the round arrow at the top of the page. The frame

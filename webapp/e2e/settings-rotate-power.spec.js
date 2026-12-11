@@ -8,6 +8,15 @@ import {
   test,
 } from "./support/fixtures.js";
 
+// The detailed schedule editor is folded under the plain choices
+async function openScheduleOptions(page) {
+  const panel = page.locator(".schedule-options");
+  if (!(await panel.locator(".v-expansion-panel--active").count())) {
+    await panel.getByText("More schedule options").click();
+  }
+  await expect(panel.locator(".v-expansion-panel--active")).toHaveCount(1);
+}
+
 const saveButton = (page) => page.getByRole("button", { name: "Save Settings" });
 const thresholdSlider = (page) => page.getByRole("slider", { name: "Low battery threshold" });
 
@@ -15,6 +24,7 @@ test.describe("settings: Auto Rotate", () => {
   test("loading the frame's schedule does not count as an edit", async ({ page }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
+    await openScheduleOptions(page);
     await expect(page.getByText("Schedule 1", { exact: true })).toBeVisible();
     await expect(page.getByText("Upcoming rotations")).toBeVisible();
 
@@ -26,6 +36,7 @@ test.describe("settings: Auto Rotate", () => {
   test("saves a hand-written cron rule @mock", async ({ page, mock }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
+    await openScheduleOptions(page);
     await page.getByRole("button", { name: "Advanced (cron)" }).click();
     await page.getByLabel("Cron expression").fill("*/30 8-22 1-5");
     const patch = nextConfigPatch(page);
@@ -38,6 +49,7 @@ test.describe("settings: Auto Rotate", () => {
   test("an invalid cron rule blocks saving @mock", async ({ page }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
+    await openScheduleOptions(page);
     await page.getByRole("button", { name: "Advanced (cron)" }).click();
     await page.getByLabel("Cron expression").fill("61 * *");
 
@@ -48,6 +60,7 @@ test.describe("settings: Auto Rotate", () => {
   test("a second schedule adds a rule @mock", async ({ page, mock }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
+    await openScheduleOptions(page);
     await page.getByRole("button", { name: "Add another schedule" }).click();
     await expect(page.getByText("Schedule 2")).toBeVisible();
     await saveSettings(page);
@@ -55,10 +68,74 @@ test.describe("settings: Auto Rotate", () => {
     await expect.poll(async () => (await mock.state()).config.rotate_cron.length).toBe(2);
   });
 
+  test("the plain choices open with the frame's schedule said in words @mock", async ({ page }) => {
+    await openSettings(page);
+    await openSettingsTab(page, "Auto Rotate");
+    await expect(page.locator(".schedule-summary")).toHaveText(
+      "The picture changes every 12 hours, day and night."
+    );
+    // The detailed editor stays folded for a schedule the choices can say
+    await expect(page.locator(".schedule-options .v-expansion-panel--active")).toHaveCount(0);
+  });
+
+  test("every few hours with quiet hours saves one rule @mock", async ({ page, mock }) => {
+    await openSettings(page);
+    await openSettingsTab(page, "Auto Rotate");
+    await selectOption(page, "How often", "every 3 hours");
+    await page.getByLabel("Quiet hours: no changes at night").check();
+    await expect(page.locator(".schedule-summary")).toHaveText(
+      "The picture changes every 3 hours, but not from 22:00 until 07:00."
+    );
+    const patch = nextConfigPatch(page);
+    await saveSettings(page);
+
+    expect(await patch).toEqual({ rotate_cron: ["0 7-21/3 *"] });
+    expect((await mock.state()).config.rotate_cron).toEqual(["0 7-21/3 *"]);
+  });
+
+  test("once a week on a day and time saves that rule @mock", async ({ page, mock }) => {
+    await openSettings(page);
+    await openSettingsTab(page, "Auto Rotate");
+    await selectOption(page, "Change the picture", "Once a week");
+    await selectOption(page, "Day", "Sun");
+    await page.getByLabel("Time", { exact: true }).fill("19:30");
+    await expect(page.locator(".schedule-summary")).toHaveText(
+      "The picture changes on Sun at 19:30, once a week."
+    );
+    await expect(page.getByText("redraws its picture about once a day")).toBeVisible();
+    const patch = nextConfigPatch(page);
+    await saveSettings(page);
+
+    expect(await patch).toEqual({ rotate_cron: ["30 19 0"] });
+    expect((await mock.state()).config.rotate_cron).toEqual(["30 19 0"]);
+  });
+
+  test("a choice and the detailed editor show the same schedule @mock", async ({ page }) => {
+    await openSettings(page);
+    await openSettingsTab(page, "Auto Rotate");
+    await selectOption(page, "Change the picture", "Twice a day");
+    await openScheduleOptions(page);
+    await expect(page.getByText("Rotate at 8:00 AM, 8:00 PM, every day")).toBeVisible();
+  });
+
+  test.describe("a schedule the choices cannot say @mock", () => {
+    test.use({ framePatch: { config: { rotate_cron: ["*/30 8-22 1-5"] } } });
+
+    test("is left alone, with the detailed editor already open", async ({ page, mock }) => {
+      await openSettings(page);
+      await openSettingsTab(page, "Auto Rotate");
+      await expect(page.locator(".schedule-summary")).toContainText("More schedule options");
+      await expect(page.locator(".schedule-options .v-expansion-panel--active")).toHaveCount(1);
+      await saveButton(page).click();
+      await expect(page.getByText("No changes to save")).toBeVisible();
+      expect((await mock.state()).config.rotate_cron).toEqual(["*/30 8-22 1-5"]);
+    });
+  });
+
   test("turning it off saves auto_rotate false @mock", async ({ page, mock }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
-    await page.getByLabel("Enable Auto-Rotate").uncheck();
+    await page.getByLabel("Change the picture on a schedule").uncheck();
     await expect(page.getByRole("combobox", { name: "Rotation Mode" })).toBeDisabled();
     await saveSettings(page);
 
@@ -173,8 +250,8 @@ test.describe("settings: Power", () => {
   test("turning deep sleep off warns about power and saves @mock", async ({ page, mock }) => {
     await openSettings(page);
     await openSettingsTab(page, "Power");
-    await page.getByLabel("Enable Deep Sleep").uncheck();
-    await expect(page.getByText("Power Consumption Notice")).toBeVisible();
+    await page.getByLabel("Sleep between changes to save the battery").uncheck();
+    await expect(page.getByText("Uses much more power")).toBeVisible();
     await page.getByLabel("Show a low battery badge on the picture").uncheck();
     await expect(page.locator(".v-slider", { hasText: "Low battery threshold" })).toHaveClass(
       /v-input--disabled/

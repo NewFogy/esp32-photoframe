@@ -336,3 +336,28 @@ describe("SettingsPanel Processing tab", () => {
     }
   });
 });
+
+describe("SettingsPanel schedule", () => {
+  async function withSchedule(rules) {
+    const ctx = await mounted();
+    const store = useSettingsStore();
+    store.deviceSettings.rotateCron = rules;
+    store.deviceSettingsLoaded = true;
+    useSettingsStore().activeSettingsTab = "autoRotate";
+    await vi.advanceTimersByTimeAsync(0);
+    return ctx;
+  }
+
+  it("offers the plain choices first, with the detailed editor folded away", async () => {
+    const { wrapper } = await withSchedule(["0 */12 *"]);
+    expect(wrapper.find(".simple-schedule").exists()).toBe(true);
+    expect(wrapper.find(".schedule-options").text()).toContain("More schedule options");
+    expect(wrapper.find(".schedule-options .v-expansion-panel--active").exists()).toBe(false);
+  });
+
+  it("opens the detailed editor by itself for a schedule the choices cannot say", async () => {
+    const { wrapper } = await withSchedule(["*/30 8-22 1-5"]);
+    expect(wrapper.find(".schedule-options .v-expansion-panel--active").exists()).toBe(true);
+    expect(wrapper.find(".simple-schedule").text()).toContain("more detailed");
+  });
+});
