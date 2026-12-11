@@ -24,6 +24,12 @@ void display_manager_rotate_from_storage(void);
 // until it may be refreshed again; 0 means now. display_manager refuses a
 // refresh sooner than that with ESP_ERR_INVALID_STATE, so ask first where a
 // refusal would lose work (an upload, a download) or must be explained.
+// Blocks until the panel may be refreshed again (never more than 3 minutes).
+// The display lock must be held. For screens drawn once at start-up, which
+// cannot be skipped: a setup that ends within 3 minutes of the last refresh
+// waits instead of drawing at once.
+void display_manager_wait_for_refresh_window_locked(void);
+
 int display_manager_refresh_wait_sec(void);
 // How long to sleep before the next refresh given the sleep the schedule
 // wants: at least the 180 s minimum gap, at most so that the panel is
@@ -45,6 +51,12 @@ bool display_manager_refresh_overdue(void);
 // fails is counted as a refresh so that it is not repeated every few minutes;
 // a refusal (too soon) is not.
 esp_err_t display_manager_redisplay_current(void);
+
+// The same, but when there is nothing to draw again (or it cannot be drawn) the
+// panel is cleared to white instead of keeping the screen that is up. The
+// refresh counts either way. For a screen that must not stay: the address
+// screen of a sync.
+esp_err_t display_manager_redisplay_or_clear(void);
 // Record a panel refresh made outside display_manager (the splash screens).
 // The _locked variant is for a caller that holds display_manager_lock().
 void display_manager_note_refresh(void);

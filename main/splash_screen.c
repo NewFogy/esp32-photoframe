@@ -176,6 +176,25 @@ static esp_err_t decompress_gzip(const uint8_t *compressed, size_t compressed_si
     return ESP_OK;
 }
 
+// Puts a start-up screen on the panel. It waits, under the display lock, until
+// the panel may be refreshed (a frame that was powered off and on again, or a
+// setup that finished quickly, must keep the 3 minute gap too), then records the
+// refresh. A brand-new frame has no refresh on record and draws at once.
+static void splash_present(uint8_t *epd_buffer)
+{
+    bool locked = display_manager_lock() == ESP_OK;
+    if (locked) {
+        display_manager_wait_for_refresh_window_locked();
+    }
+    epaper_display(epd_buffer);
+    if (locked) {
+        display_manager_note_refresh_locked();
+        display_manager_unlock();
+    } else {
+        display_manager_note_refresh();
+    }
+}
+
 esp_err_t splash_screen_display(void)
 {
     int width = BOARD_HAL_DISPLAY_WIDTH;
@@ -242,8 +261,7 @@ esp_err_t splash_screen_display(void)
 
     // Display on e-paper
     ESP_LOGI(TAG, "Displaying splash screen");
-    epaper_display(epd_buffer);
-    display_manager_note_refresh();
+    splash_present(epd_buffer);
 
     heap_caps_free(epd_buffer);
     ESP_LOGI(TAG, "Splash screen displayed successfully");
@@ -305,8 +323,7 @@ esp_err_t splash_screen_display_setup_complete(const char *hostname)
     }
 
     ESP_LOGI(TAG, "Displaying setup complete screen");
-    epaper_display(epd_buffer);
-    display_manager_note_refresh();
+    splash_present(epd_buffer);
 
     heap_caps_free(epd_buffer);
     ESP_LOGI(TAG, "Setup complete screen displayed successfully");

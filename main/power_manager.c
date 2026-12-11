@@ -431,8 +431,9 @@ esp_err_t power_manager_init(void)
 
 // Sleep cuts the power, so work in flight finishes first: an upload being
 // written, a picture being fetched, a panel refresh. Bounded, so one stuck
-// request cannot keep the frame awake for good.
-#define SLEEP_IDLE_WAIT_MAX_MS (150 * 1000)
+// request cannot keep the frame awake for good. Long enough for the end of a
+// sync: it waits out the 3 minute gap, then draws a picture.
+#define SLEEP_IDLE_WAIT_MAX_MS (360 * 1000)
 static void wait_for_work_to_finish(void)
 {
     int waited_ms = 0;

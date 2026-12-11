@@ -28,6 +28,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "image_pick.h"
 #include "nvs.h"
 #include "panel_guard.h"
@@ -67,9 +68,10 @@ static uint32_t image_buffer_size;
 // refresh at least every 24 h. The guard remembers the last refresh by its
 // wall-clock time, kept in NVS so a power cut does not forget it, and by a
 // stamp of the RTC counter, kept in RTC memory: that survives deep sleep and
-// resets, does not depend on the clock being set, and is lost together with
-// the counter on a power cut. The state is read and written with the display
-// mutex held.
+// does not depend on the clock being set, but not a crash, a brownout or a
+// power cut (every reset but a wake from deep sleep wipes RTC data). Then the
+// flash copy, written when a refresh starts, is what remains. The state is
+// read and written with the display mutex held.
 #define NVS_LAST_REFRESH_KEY "last_refresh"
 static panel_guard_t refresh_guard;
 RTC_DATA_ATTR static bool rtc_have_stamp = false;
@@ -117,28 +119,35 @@ static void prepare_guard_locked(void)
     keep_stamp();
 }
 
-// The panel is about to be refreshed: remember it at once, in RAM and RTC
-// memory, so that a crash or a brownout during the 25 s update is not
-// forgotten and does not bring a retry straight away
-static void note_refresh_begin_locked(void)
+// The refresh time in flash: the one record that outlives a crash, a brownout
+// and a power cut (RTC memory is wiped by every reset except a wake from deep
+// sleep)
+static void persist_last_refresh_locked(void)
 {
-    panel_guard_note_refresh(&refresh_guard, time(NULL), mono_sec());
-    keep_stamp();
-}
-
-// The panel was refreshed: the same again, and the time in flash. Called once
-// per refresh, so at most once every 180 s, which is also how often this
-// writes flash.
-static void note_refresh_locked(void)
-{
-    note_refresh_begin_locked();
-
     nvs_handle_t nvs_handle;
     if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs_handle) == ESP_OK) {
         nvs_set_i64(nvs_handle, NVS_LAST_REFRESH_KEY, (int64_t) refresh_guard.last_epoch);
         nvs_commit(nvs_handle);
         nvs_close(nvs_handle);
     }
+}
+
+// The panel is about to be refreshed: remember it at once, in RAM, RTC memory
+// and flash, so that a crash or a brownout during the 25 s update is not
+// forgotten and does not bring a retry straight away
+static void note_refresh_begin_locked(void)
+{
+    panel_guard_note_refresh(&refresh_guard, time(NULL), mono_sec());
+    keep_stamp();
+    persist_last_refresh_locked();
+}
+
+// The panel was refreshed: the same again, now with the time the update ended.
+// Called once per refresh, so at most twice every 180 s, which is also how
+// often this writes flash.
+static void note_refresh_locked(void)
+{
+    note_refresh_begin_locked();
 }
 
 // True, with a log line, when the panel may not be refreshed yet. Called with
@@ -159,6 +168,22 @@ int display_manager_refresh_wait_sec_locked(void)
 {
     prepare_guard_locked();
     return panel_guard_wait_sec(&refresh_guard, time(NULL), mono_sec());
+}
+
+void display_manager_wait_for_refresh_window_locked(void)
+{
+    // At most the minimum gap (plus a second per step of slack): the guard
+    // never asks for more
+    for (int i = 0; i < PANEL_GUARD_MIN_GAP_SEC + 5; i++) {
+        int wait = display_manager_refresh_wait_sec_locked();
+        if (wait <= 0) {
+            return;
+        }
+        if (i == 0) {
+            ESP_LOGI(TAG, "The panel was refreshed recently; drawing in %d s", wait);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
 }
 
 int display_manager_refresh_wait_sec(void)
@@ -205,7 +230,7 @@ static bool is_streamed_original(const char *path)
     return strcmp(path, CURRENT_JPG_PATH) == 0 || strcmp(path, CURRENT_PNG_PATH) == 0;
 }
 
-esp_err_t display_manager_redisplay_current(void)
+static esp_err_t redisplay_current(bool count_failure)
 {
     // The finished frame kept for a picture that cannot be shown again from
     // its source; failing that, the display-ready file the link names (an
@@ -235,11 +260,29 @@ esp_err_t display_manager_redisplay_current(void)
     // does not come back every few minutes for ever. A refusal (too soon) or a
     // panel that stayed busy is not an attempt: it is tried again.
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE && err != ESP_ERR_TIMEOUT) {
-        ESP_LOGW(TAG, "Could not show the current picture again (%s); the next try is in 24 h",
-                 esp_err_to_name(err));
-        display_manager_note_refresh();
+        ESP_LOGW(TAG, "Could not show the current picture again (%s)", esp_err_to_name(err));
+        if (count_failure) {
+            ESP_LOGW(TAG, "The next try is in 24 h");
+            display_manager_note_refresh();
+        }
     }
     return err;
+}
+
+esp_err_t display_manager_redisplay_current(void)
+{
+    return redisplay_current(true);
+}
+
+esp_err_t display_manager_redisplay_or_clear(void)
+{
+    esp_err_t err = redisplay_current(false);
+    if (err == ESP_OK || err == ESP_ERR_INVALID_STATE || err == ESP_ERR_TIMEOUT) {
+        return err;
+    }
+    // Nothing to draw again: a clean panel is better than the screen that is up
+    ESP_LOGW(TAG, "Clearing the panel instead");
+    return display_manager_clear();
 }
 
 void display_manager_note_refresh_locked(void)

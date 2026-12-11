@@ -60,6 +60,9 @@ static bool show_address_screen(void)
                  wait);
         return false;
     }
+    // Recorded before the 25 s update, as every refresh is: a crash or a power
+    // cut halfway must not bring another refresh straight away
+    display_manager_note_refresh_locked();
     esp_err_t err = splash_screen_display_sync(url);
     if (err == ESP_OK) {
         display_manager_note_refresh_locked();
@@ -140,7 +143,7 @@ static void restore_panel(sync_after_t after)
     // files). The panel was refreshed just now if it has to wait again; if not,
     // the address screen is still up and the picture goes back instead
     if (display_manager_refresh_wait_sec() <= 0) {
-        display_manager_redisplay_current();
+        display_manager_redisplay_or_clear();
     }
 }
 

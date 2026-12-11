@@ -192,14 +192,14 @@ TEST(PanelGuardSleep, TheLongestSleepFromAFreshRefreshIsTheCap)
 TEST(PanelGuardSleep, AnOverduePanelRefreshesRightAway)
 {
     panel_guard_t g = Persisted(kNow - kMax - 600);
-    EXPECT_EQ(0, panel_guard_sleep_sec(&g, kNow, 2, 3 * kMax));
+    EXPECT_EQ(PANEL_GUARD_MIN_SLEEP_SEC, panel_guard_sleep_sec(&g, kNow, 2, 3 * kMax));
 }
 
 TEST(PanelGuardSleep, WithinTheMarginItIsAlsoDue)
 {
     // 23.5 h since the last refresh: the cap was 23 h, so it is due now
     panel_guard_t g = Persisted(kNow - kCap - 1800);
-    EXPECT_EQ(0, panel_guard_sleep_sec(&g, kNow, 2, 3 * kMax));
+    EXPECT_EQ(PANEL_GUARD_MIN_SLEEP_SEC, panel_guard_sleep_sec(&g, kNow, 2, 3 * kMax));
 }
 
 TEST(PanelGuardSleep, UntrustedClockCapsFromNowAndRaisesToTheMinimum)
@@ -227,7 +227,7 @@ TEST(PanelGuardSleep, TheStampCountsWhenTheClockIsLost)
 TEST(PanelGuardSleep, ANegativeWantedSleepIsTreatedAsNone)
 {
     panel_guard_t g = {};
-    EXPECT_EQ(0, panel_guard_sleep_sec(&g, kNow, 2, -5));
+    EXPECT_EQ(PANEL_GUARD_MIN_SLEEP_SEC, panel_guard_sleep_sec(&g, kNow, 2, -5));
     g = Persisted(kNow - 10);
     EXPECT_EQ(kMin - 10, panel_guard_sleep_sec(&g, kNow, 2, -5));
 }
@@ -256,7 +256,7 @@ TEST(PanelGuardPlan, AnOverduePanelWakesAtOnceForARefreshOnlyWake)
     int sleep_sec = -1;
     panel_guard_t g = Persisted(kNow - kMax - 600);
     EXPECT_TRUE(panel_guard_plan_sleep(&g, kNow, 2, 3 * kMax, &sleep_sec));
-    EXPECT_EQ(0, sleep_sec);
+    EXPECT_EQ(PANEL_GUARD_MIN_SLEEP_SEC, sleep_sec);
 }
 
 TEST(PanelGuardPlan, TheStampOutranksAnOldStoredTime)

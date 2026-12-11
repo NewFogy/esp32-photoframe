@@ -191,6 +191,12 @@ static bool display_wifi_rejected_screen(void)
         ESP_LOGW(TAG, "Panel busy; the Wi-Fi rejected screen waits for the next try");
         return false;
     }
+    // The 3 minute gap holds here too: this screen is tried again later
+    if (display_manager_refresh_wait_sec_locked() > 0) {
+        display_manager_unlock();
+        ESP_LOGW(TAG, "The panel was refreshed recently; the Wi-Fi rejected screen waits");
+        return false;
+    }
     splash_screen_display_wifi_rejected();
     display_manager_note_refresh_locked();
     display_manager_unlock();

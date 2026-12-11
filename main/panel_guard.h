@@ -17,8 +17,10 @@
 //    persists it). It is only as good as the clock.
 //  - A monotonic stamp, in seconds of a counter that keeps running through
 //    deep sleep and does not depend on the clock (the RTC counter on the
-//    ESP32). The caller keeps it in RTC memory, so it is lost with the power
-//    and with the counter itself: the two always agree.
+//    ESP32). The caller keeps it in RTC memory, which a wake from deep sleep
+//    keeps and every other reset (a crash, a brownout, a power cut) wipes. A
+//    stamp that is ahead of the counter, because the counter was reset too, is
+//    ignored.
 //
 // When the wall clock cannot be trusted (a frame with no battery-backed clock
 // after a power cut, and no Wi-Fi to set it) and nothing else is known, the
@@ -32,6 +34,10 @@
 // drifts, booting and the refresh itself take time, and the limit is the
 // vendor's, not ours to cut close
 #define PANEL_GUARD_WAKE_MARGIN_SEC (60 * 60)
+// A timer wake-up never planned shorter than this: a timer set to "now" may
+// already be in the past when the chip goes to sleep, and the frame would then
+// sleep until a button is pressed
+#define PANEL_GUARD_MIN_SLEEP_SEC 5
 
 // Wall-clock times before this are a clock that was never set (1970 after a
 // power loss). 2025-01-01, the floor main.c already uses for the RTC.

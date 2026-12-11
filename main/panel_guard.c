@@ -82,7 +82,10 @@ bool panel_guard_plan_sleep(const panel_guard_t *g, time_t now, int64_t mono_sec
     if (planned < wait) {
         planned = wait;
     }
-    *sleep_sec = planned < 0 ? 0 : planned;
+    if (planned < PANEL_GUARD_MIN_SLEEP_SEC) {
+        planned = PANEL_GUARD_MIN_SLEEP_SEC;
+    }
+    *sleep_sec = planned;
     return capped;
 }
 
