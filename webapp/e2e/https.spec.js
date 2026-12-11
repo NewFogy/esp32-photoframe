@@ -267,6 +267,9 @@ test.describe("HTTPS from the real frame @device", () => {
       await ha.close();
       await dns.close();
       if (!checked && before.auto_update) {
+        // Deliberate: a frame left with auto_update off must fail the run even
+        // when the test body already threw
+        // eslint-disable-next-line no-unsafe-finally
         throw new Error("the frame's update check didn't finish: auto_update is left off");
       }
       await frame.patchConfig({ auto_update: before.auto_update });

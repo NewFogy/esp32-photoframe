@@ -9,8 +9,8 @@
     "build": "vite build",
     "build:demo": "vite build --config vite.config.demo.js",
     "preview": "vite preview",
-    "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs --fix",
-    "lint:check": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
     "format": "prettier --write \"src/**/*.{vue,js,jsx,ts,tsx,css,scss,json}\" \"e2e/**/*.{js,mjs}\" vite.config.js vitest.config.js playwright.config.js",
     "format:check": "prettier --check \"src/**/*.{vue,js,jsx,ts,tsx,css,scss,json}\" \"e2e/**/*.{js,mjs}\" vite.config.js vitest.config.js playwright.config.js",
     "test": "vitest run",
@@ -30,6 +30,7 @@
     "vuetify": "^3.5.0"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.2",
     "@playwright/test": "^1.65.2",
     "@vitejs/plugin-vue": "^6.0.1",
     "@vitest/coverage-v8": "^4.1.9",
@@ -37,6 +38,7 @@
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-vue": "^9.23.0",
+    "globals": "13.24.0",
     "jsdom": "^29.1.1",
     "prettier": "^3.2.5",
     "sass": "^1.71.0",

@@ -1,0 +1,19 @@
+---
+# Static checks for the firmware sources that build on the host (`make tidy-c`).
+# The clang static analyzer findings fail the run; the rest are for review.
+#
+# Left out on purpose, because on this code base they are noise:
+#   cert-err33-c               about 300 hits: unchecked printf/log return values
+#   performance-no-int-to-ptr  about 80 hits: ESP-IDF handles are integers cast to pointers
+#   bugprone-easily-swappable-parameters, bugprone-narrowing-conversions,
+#   bugprone-reserved-identifier: style rather than defects
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-narrowing-conversions,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: ''
+HeaderFilterRegex: '^.*/(main|components/(memfs|epaper))/.*$'

@@ -1,0 +1,14 @@
+# Known false positives for `make lint-c`. Each entry says why.
+
+# The embedded web page and splash images are declared as
+# `extern const uint8_t x_start[] asm("_binary_..._start")` with a matching
+# _end symbol. cppcheck strips asm(), so it sees one array and calls the
+# _end - _start size calculation a subtraction of unrelated pointers.
+subtractPointers:main/http_server.c
+subtractPointers:main/splash_screen.c
+subtractPointers:main/wifi_provisioning.c
+
+# utils_consume_config_error() and utils_consume_cert_pin_error() return ""
+# when there is no error, never NULL (host_tests/test_config_apply.cpp checks
+# this). The NULL tests next to the log call are only defensive.
+nullPointerRedundantCheck:main/http_server.c

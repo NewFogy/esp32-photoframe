@@ -31,6 +31,29 @@ FetchContent_MakeAvailable(cjson)
 add_library(cjson STATIC ${cjson_SOURCE_DIR}/cJSON.c)
 target_include_directories(cjson PUBLIC ${cjson_SOURCE_DIR})
 
+# Options for everything below: the firmware code under test and the tests.
+# They are set after the third-party libraries above, so those stay as they
+# are upstream.
+#
+#   -DHOST_SANITIZE=ON  build with AddressSanitizer and UndefinedBehaviorSanitizer;
+#                       any finding aborts the test (make test-host-sanitize)
+#   -DHOST_WERROR=ON    treat warnings as errors (CI)
+option(HOST_SANITIZE "Build the host tests with ASan and UBSan" OFF)
+option(HOST_WERROR "Treat compiler warnings as errors" OFF)
+
+# The ESP-IDF stubs turn most log calls into nothing, which leaves log-only
+# variables and callback parameters unused here but not in the firmware, whose
+# own build already checks those
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-unused-variable)
+if(HOST_WERROR)
+  add_compile_options(-Werror)
+endif()
+if(HOST_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
+                      -fno-omit-frame-pointer -g)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 # Enable testing
 enable_testing()
 include(GoogleTest)

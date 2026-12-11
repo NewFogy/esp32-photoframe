@@ -32,7 +32,6 @@ const epaper_panel_t kEd103 = {"10in3_ed103tc2", "ED103TC2", "gc16", nullptr,
                                &kDriver,         true,       false};
 const epaper_panel_t kEs103 = {"10in3_es103tc1", "ES103TC1", "gc16", nullptr, &kDriver, true, true};
 const epaper_panel_t *const kEe03[] = {&kEd103, &kEs103};
-const epaper_panel_t *const kE1003[] = {&kEd103};
 
 const epaper_panel_t *const *g_panels = kEe03;
 // What the web flasher left in the "panel" partition, "" for nothing
