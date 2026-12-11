@@ -209,6 +209,29 @@ describe("uploading", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(wrapper.find(".image-processing").exists()).toBe(true);
     expect(fetch.to("GET /api/images")).toHaveLength(0);
+    // ...and the person is told why, in the frame's words
+    expect(snackbar()).toContain("Upload incomplete - expected image and thumbnail");
+  });
+
+  it("says so, and keeps the photo, when the frame cannot be reached", async () => {
+    const { wrapper } = await mounted({
+      "POST /api/upload": new TypeError("Failed to fetch"),
+    });
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wrapper.find(".image-processing").exists()).toBe(true);
+    expect(snackbar()).toContain("Could not reach the frame");
+  });
+
+  it("names the HTTP status when the frame gives no reason", async () => {
+    const { wrapper } = await mounted({
+      "POST /api/upload": textResponse("", 507),
+    });
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).toContain("HTTP 507");
   });
 
   it.each([

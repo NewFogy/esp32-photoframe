@@ -107,6 +107,8 @@ watch(
 );
 
 const saveBlocker = computed(() => {
+  if (!settingsStore.deviceSettingsLoaded)
+    return "The frame's settings have not loaded. Reload the page before saving";
   if (!scheduleValid.value) return "Fix the rotation schedule first (invalid or too many rules)";
   if (timezoneError.value) return "Fix the time zone rule first";
   return "";

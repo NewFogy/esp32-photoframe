@@ -235,9 +235,21 @@ async function uploadImage(mode = "upload") {
       if (!(canSaveToAlbum.value && mode === "display")) {
         resetUpload();
       }
+    } else {
+      // The photo stays in the editor so the upload can be retried; say why it
+      // did not go (storage full, a bad request, ...) in the frame's words
+      const detail = (await response.text().catch(() => "")).trim().slice(0, 200);
+      showMessage(
+        detail
+          ? `The frame did not accept the photo: ${detail}`
+          : `The frame did not accept the photo (HTTP ${response.status})`,
+        "error"
+      );
     }
   } catch (error) {
     console.error("Upload failed:", error);
+    // A sleeping frame or a dropped Wi-Fi link ends up here
+    showMessage("Could not reach the frame. Check that it is awake and try again.", "error");
   } finally {
     uploading.value = false;
   }

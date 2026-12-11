@@ -76,9 +76,38 @@ describe("SettingsPanel save gate", () => {
     [{ rotateCron: ["0 */12 *"] }, ""],
   ])("%j blocks saving with %j", async (patch, blocker) => {
     const { setup } = await mounted();
+    useSettingsStore().deviceSettingsLoaded = true;
     Object.assign(useSettingsStore().deviceSettings, patch);
     await vi.advanceTimersByTimeAsync(0);
     expect(setup.saveBlocker).toMatch(blocker ? new RegExp(`^${blocker}`) : /^$/);
+  });
+
+  // With nothing read from the frame, every field would look changed and be
+  // sent, blanking the Wi-Fi network, the access token and the API keys
+  it("blocks saving when the frame's settings failed to load", async () => {
+    const { setup } = await mounted({ "GET /api/config": textResponse("busy", 503) });
+    const store = useSettingsStore();
+    await store.loadDeviceSettings();
+    expect(store.deviceSettingsLoaded).toBe(false);
+    expect(setup.saveBlocker).toMatch(/^The frame's settings have not loaded/);
+  });
+
+  it("blocks saving when the frame answers with a web page instead of settings", async () => {
+    const { setup } = await mounted({ "GET /api/config": textResponse("<html></html>", 200) });
+    const store = useSettingsStore();
+    await store.loadDeviceSettings();
+    expect(store.deviceSettingsLoaded).toBe(false);
+    expect(setup.saveBlocker).toMatch(/^The frame's settings have not loaded/);
+  });
+
+  it("stops blocking once the settings have loaded", async () => {
+    const { setup } = await mounted({
+      "GET /api/config": { device_name: "Hall Way", timezone: "UTC0", rotate_cron: ["0 */12 *"] },
+    });
+    const store = useSettingsStore();
+    await store.loadDeviceSettings();
+    expect(store.deviceSettingsLoaded).toBe(true);
+    expect(setup.saveBlocker).toBe("");
   });
 });
 

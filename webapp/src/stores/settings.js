@@ -75,6 +75,11 @@ export const useSettingsStore = defineStore("settings", () => {
   // Original config from server (for change detection)
   const originalConfig = ref({});
 
+  // True once the frame's settings have been read. Saving before that would
+  // compare every field against an empty snapshot and send them all, blanking
+  // the Wi-Fi network, the access token and the API keys on the frame.
+  const deviceSettingsLoaded = ref(false);
+
   // The time zone rule as the device last reported or accepted it, so the UI
   // can tell a rule the user edited from one it merely loaded.
   const savedTimezone = ref("UTC0");
@@ -188,6 +193,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
       // Store original config for change detection
       originalConfig.value = JSON.parse(JSON.stringify(data));
+      deviceSettingsLoaded.value = true;
 
       // Parse config into UI-friendly format
       deviceSettings.value.autoRotate = data.auto_rotate || false;
@@ -543,6 +549,7 @@ export const useSettingsStore = defineStore("settings", () => {
     activeSettingsTab,
     params,
     deviceSettings,
+    deviceSettingsLoaded,
     savedTimezone,
     appliedOrientation,
     palette,
