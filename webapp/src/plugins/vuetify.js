@@ -39,7 +39,9 @@ export default createVuetify({
           accent: "#9575cd",
           error: "#982f2f",
           info: "#2f6398",
-          success: "#257a3f",
+          // Yellow, like the warning bar on the frame's own screen. As a fill it takes
+          // dark text (Vuetify picks it); as text it is too pale, see styles/theme.css
+          success: "#f5c400",
           warning: "#85692a",
         },
       },

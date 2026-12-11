@@ -67,7 +67,6 @@ function getBatteryColor(level) {
         v-if="appStore.battery.connected"
         variant="flat"
         :color="getBatteryColor(appStore.battery.level)"
-        class="text-white"
       >
         <v-icon :icon="appStore.battery.charging ? 'mdi-battery-charging' : 'mdi-battery'" start />
         {{ appStore.battery.level }}%

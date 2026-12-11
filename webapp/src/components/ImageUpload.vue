@@ -594,7 +594,7 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         <span class="text-body-2 text-medium-emphasis mr-2 text-no-wrap">
           {{ storageUsedMBString }} / {{ storageTotalMBString }}
         </span>
-        <v-chip size="x-small" :color="storageColor" variant="flat" class="text-white">
+        <v-chip size="x-small" :color="storageColor" variant="flat">
           {{ storageUsedPercent }}%
         </v-chip>
         <v-btn

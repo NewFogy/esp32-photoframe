@@ -1,0 +1,7 @@
+/* Success is yellow (plugins/vuetify.js). Yellow is a good fill, with dark text on
+   it, but as text, an icon or the tint of a tonal alert it is too pale to read on
+   white (1.6:1): there it is a dark gold (5:1 on white). */
+/* (:root makes it win over the rule Vuetify writes into the page at run time) */
+:root .text-success {
+  color: #8f6f00 !important;
+}
