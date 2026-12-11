@@ -84,6 +84,45 @@ describe("upload queue", () => {
     expect(queue.busy).toBe(false);
   });
 
+  it("stops sending the rest when the frame stops answering, and they can be retried", async () => {
+    const prepared = [];
+    let awake = false;
+    const queue = createUploadQueue({
+      prepare: async (f) => {
+        prepared.push(f.name);
+        return f.name;
+      },
+      upload: async () => {
+        if (!awake)
+          throw Object.assign(new Error("Could not reach the frame."), { unreachable: true });
+      },
+    });
+    queue.add([file("a.jpg"), file("b.jpg"), file("c.jpg")]);
+    await queue.whenIdle();
+    // Only the first was prepared: the others were not dithered for nothing
+    expect(prepared).toEqual(["a.jpg"]);
+    expect(queue.items.map((i) => i.state)).toEqual([STATE.FAILED, STATE.FAILED, STATE.FAILED]);
+    expect(queue.items[1].error).toMatch(/Not sent/);
+    expect(queue.busy).toBe(false);
+
+    awake = true;
+    for (const item of queue.items) queue.retry(item.id);
+    await queue.whenIdle();
+    expect(queue.items.map((i) => i.state)).toEqual([STATE.SAVED, STATE.SAVED, STATE.SAVED]);
+  });
+
+  it("keeps going after an ordinary failure, unlike an unreachable frame", async () => {
+    const queue = createUploadQueue({
+      prepare: async () => ({}),
+      upload: async (_p, item) => {
+        if (item.file.name === "a.jpg") throw new Error("Storage full");
+      },
+    });
+    queue.add([file("a.jpg"), file("b.jpg")]);
+    await queue.whenIdle();
+    expect(queue.items.map((i) => i.state)).toEqual([STATE.FAILED, STATE.SAVED]);
+  });
+
   it("gives a failure with no message a plain one", async () => {
     const queue = createUploadQueue({
       prepare: async () => {

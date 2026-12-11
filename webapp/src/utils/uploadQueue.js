@@ -47,7 +47,20 @@ export function createUploadQueue({ prepare, upload, onChange = () => {} }) {
         await upload(prepared, item);
         set(item, { state: STATE.SAVED });
       } catch (error) {
-        set(item, { state: STATE.FAILED, error: describe(error) });
+        item.state = STATE.FAILED;
+        item.error = describe(error);
+        // A frame that stopped answering will not answer the next photo either:
+        // each would be dithered and then wait out the time limit. The rest are
+        // left unsent, to be retried once it is awake.
+        if (error && error.unreachable) {
+          for (const other of items) {
+            if (other.state === STATE.WAITING) {
+              other.state = STATE.FAILED;
+              other.error = "Not sent: the frame stopped answering. Press Retry once it is awake.";
+            }
+          }
+        }
+        notify();
       }
     }
   }

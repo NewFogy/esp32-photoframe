@@ -55,6 +55,11 @@ const summary = computed(() => {
       height="4"
       aria-label="Photos saved"
     />
+    <!-- A phone that locks its screen or switches app stops this page's timers
+         (and with them its "busy" report to the frame) -->
+    <div v-if="working" class="text-body-2 text-medium-emphasis px-4 pt-3">
+      Keep this page open until they are all saved.
+    </div>
     <v-alert
       v-if="storageAlbums.length"
       type="warning"

@@ -164,11 +164,18 @@ export async function uploadPrepared(
       signal: timeoutSignal(timeoutMs),
     });
   } catch (error) {
+    // `unreachable`: the queue stops sending the rest of the batch
     if (isTimeout(error)) {
-      throw new Error("The frame took too long to answer. Check that it is awake and try again.");
+      throw Object.assign(
+        new Error("The frame took too long to answer. Check that it is awake and try again."),
+        { unreachable: true }
+      );
     }
     // A sleeping frame or a dropped Wi-Fi link
-    throw new Error("Could not reach the frame. Check that it is awake and try again.");
+    throw Object.assign(
+      new Error("Could not reach the frame. Check that it is awake and try again."),
+      { unreachable: true }
+    );
   }
   if (!response.ok) {
     throw new Error(await describeRefusal(response));

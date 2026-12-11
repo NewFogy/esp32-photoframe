@@ -117,6 +117,15 @@ describe("UploadQueue", () => {
     expect(wrapper.text()).not.toContain("in storage");
   });
 
+  it("asks to keep the page open while photos are going, and not after", async () => {
+    const working = mountedWith([item(1, "a.jpg", "uploading")]);
+    await flushPromises();
+    expect(working.wrapper.text()).toContain("Keep this page open");
+    const done = mountedWith([item(1, "a.jpg", "saved")]);
+    await flushPromises();
+    expect(done.wrapper.text()).not.toContain("Keep this page open");
+  });
+
   it("names the photo on each Retry button", async () => {
     const { wrapper } = mountedWith([item(1, "bad.jpg", "failed", "no")]);
     await flushPromises();
