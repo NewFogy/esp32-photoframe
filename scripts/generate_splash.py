@@ -130,41 +130,41 @@ def generate_splash_svg(width: int, height: int) -> tuple:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
     <linearGradient id="bg">
-      <stop offset="0%" stop-color="#3d205a"/>
-      <stop offset="100%" stop-color="#3d205a"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="pic-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c596f4"/>
-      <stop offset="100%" stop-color="#b684e9"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="frame-body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f2ebfa"/>
-      <stop offset="100%" stop-color="#e0d0f0"/>
+      <stop offset="0%" stop-color="#000000"/>
+      <stop offset="100%" stop-color="#000000"/>
     </linearGradient>
   </defs>
 
-  <!-- Gradient background -->
+  <!-- Plain white background: the panel's own white, nothing to dither -->
   <rect x="0" y="0" width="{width}" height="{height}" fill="url(#bg)"/>
 
   <!-- PhotoFrame icon -->
   <g transform="translate({icon_x - icon_scale * 0.5}, {icon_y - icon_scale * 0.5}) scale({icon_scale / 512})">
     <rect x="96" y="112" width="320" height="288" rx="20" fill="url(#frame-body)"/>
     <rect x="120" y="136" width="272" height="240" rx="8" fill="url(#pic-bg)"/>
-    <circle cx="328" cy="200" r="28" fill="#e2c7fe" fill-opacity="0.95"/>
+    <circle cx="328" cy="200" r="28" fill="#f5c400"/>
     <path d="M 120 320 Q 200 260 280 300 Q 340 320 392 306 L 392 376 L 120 376 Z"
-          fill="#633c8b" fill-opacity="0.7"/>
+          fill="#000000"/>
     <path d="M 120 350 Q 180 320 240 336 Q 320 360 392 344 L 392 376 L 120 376 Z"
-          fill="#36234a" fill-opacity="0.85"/>
-    <rect x="236" y="400" width="40" height="12" rx="4" fill="#f2ebfa" fill-opacity="0.9"/>
+          fill="#000000"/>
+    <rect x="236" y="400" width="40" height="12" rx="4" fill="#000000"/>
   </g>
 
   <!-- Title -->
   <text x="{width / 2}" y="{title_y + title_size * 1.2}" text-anchor="middle"
         font-family="sans-serif" font-size="{title_size}" font-weight="600"
-        fill="#e0d0f0">ESP Frame</text>
+        fill="#000000">ESP Frame</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#e0d0f0" fill-opacity="0.6">Free and open source ecosystem for ESP32-based e-paper photo frames</text>
+        fill="#000000">Free and open source ecosystem for ESP32-based e-paper photo frames</text>
 
   <!-- WiFi QR code placeholder (white background) -->
   <rect x="{wifi_placeholder_x - 4}" y="{wifi_placeholder_y - 4}"
@@ -172,7 +172,7 @@ def generate_splash_svg(width: int, height: int) -> tuple:
         rx="4" fill="white"/>
   <text x="{wifi_placeholder_x + wifi_placeholder_size / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
-        fill="#e0d0f0" fill-opacity="0.8">Scan to connect WiFi</text>
+        fill="#000000">Scan to connect WiFi</text>
 
   <!-- App download QR code -->
   <rect x="{int(app_qr_x) - 4}" y="{int(qr_y) - 4}"
@@ -183,7 +183,7 @@ def generate_splash_svg(width: int, height: int) -> tuple:
   </g>
   <text x="{int(app_qr_x) + wifi_placeholder_size / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
-        fill="#e0d0f0" fill-opacity="0.8">Scan to download app</text>
+        fill="#000000">Scan to download app</text>
 
 </svg>"""
     return svg, wifi_placeholder_x, wifi_placeholder_y, wifi_placeholder_size
@@ -286,16 +286,16 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
     <linearGradient id="bg">
-      <stop offset="0%" stop-color="#3d205a"/>
-      <stop offset="100%" stop-color="#3d205a"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="pic-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c596f4"/>
-      <stop offset="100%" stop-color="#b684e9"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="frame-body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f2ebfa"/>
-      <stop offset="100%" stop-color="#e0d0f0"/>
+      <stop offset="0%" stop-color="#000000"/>
+      <stop offset="100%" stop-color="#000000"/>
     </linearGradient>
   </defs>
 
@@ -306,21 +306,21 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
   <g transform="translate({icon_x - icon_scale * 0.5}, {icon_y - icon_scale * 0.5}) scale({icon_scale / 512})">
     <rect x="96" y="112" width="320" height="288" rx="20" fill="url(#frame-body)"/>
     <rect x="120" y="136" width="272" height="240" rx="8" fill="url(#pic-bg)"/>
-    <circle cx="328" cy="200" r="28" fill="#e2c7fe" fill-opacity="0.95"/>
+    <circle cx="328" cy="200" r="28" fill="#f5c400"/>
     <path d="M 120 320 Q 200 260 280 300 Q 340 320 392 306 L 392 376 L 120 376 Z"
-          fill="#633c8b" fill-opacity="0.7"/>
+          fill="#000000"/>
     <path d="M 120 350 Q 180 320 240 336 Q 320 360 392 344 L 392 376 L 120 376 Z"
-          fill="#36234a" fill-opacity="0.85"/>
-    <rect x="236" y="400" width="40" height="12" rx="4" fill="#f2ebfa" fill-opacity="0.9"/>
+          fill="#000000"/>
+    <rect x="236" y="400" width="40" height="12" rx="4" fill="#000000"/>
   </g>
 
   <!-- Title -->
   <text x="{width / 2}" y="{title_y + title_size * 1.2}" text-anchor="middle"
         font-family="sans-serif" font-size="{title_size}" font-weight="600"
-        fill="#e0d0f0">Setup Complete!</text>
+        fill="#000000">Setup Complete!</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#e0d0f0" fill-opacity="0.6">Scan the QR code or use the app to get started</text>
+        fill="#000000">Scan the QR code or use the app to get started</text>
 
   <!-- QR code placeholder (white background, firmware fills at runtime) -->
   <rect x="{qr_x - 4}" y="{qr_y_pos - 4}"
@@ -328,7 +328,7 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
         rx="4" fill="white"/>
   <text x="{width / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
-        fill="#e0d0f0" fill-opacity="0.8">Scan to open web interface</text>
+        fill="#000000">Scan to open web interface</text>
 
 </svg>"""
     return svg, qr_x, qr_y_pos, qr_size
@@ -371,16 +371,16 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <defs>
     <linearGradient id="bg">
-      <stop offset="0%" stop-color="#3d205a"/>
-      <stop offset="100%" stop-color="#3d205a"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="pic-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c596f4"/>
-      <stop offset="100%" stop-color="#b684e9"/>
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ffffff"/>
     </linearGradient>
     <linearGradient id="frame-body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f2ebfa"/>
-      <stop offset="100%" stop-color="#e0d0f0"/>
+      <stop offset="0%" stop-color="#000000"/>
+      <stop offset="100%" stop-color="#000000"/>
     </linearGradient>
   </defs>
 
@@ -391,21 +391,21 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
   <g transform="translate({icon_x - icon_scale * 0.5}, {icon_y - icon_scale * 0.5}) scale({icon_scale / 512})">
     <rect x="96" y="112" width="320" height="288" rx="20" fill="url(#frame-body)"/>
     <rect x="120" y="136" width="272" height="240" rx="8" fill="url(#pic-bg)"/>
-    <circle cx="328" cy="200" r="28" fill="#e2c7fe" fill-opacity="0.95"/>
+    <circle cx="328" cy="200" r="28" fill="#f5c400"/>
     <path d="M 120 320 Q 200 260 280 300 Q 340 320 392 306 L 392 376 L 120 376 Z"
-          fill="#633c8b" fill-opacity="0.7"/>
+          fill="#000000"/>
     <path d="M 120 350 Q 180 320 240 336 Q 320 360 392 344 L 392 376 L 120 376 Z"
-          fill="#36234a" fill-opacity="0.85"/>
-    <rect x="236" y="400" width="40" height="12" rx="4" fill="#f2ebfa" fill-opacity="0.9"/>
+          fill="#000000"/>
+    <rect x="236" y="400" width="40" height="12" rx="4" fill="#000000"/>
   </g>
 
   <!-- Title -->
   <text x="{width / 2}" y="{title_y + title_size * 1.2}" text-anchor="middle"
         font-family="sans-serif" font-size="{title_size}" font-weight="600"
-        fill="#e0d0f0">Add Photos</text>
+        fill="#000000">Add Photos</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#e0d0f0" fill-opacity="0.6">Scan this code with your phone's camera</text>
+        fill="#000000">Scan this code with your phone's camera</text>
 
   <!-- QR code placeholder (white background, firmware fills at runtime) -->
   <rect x="{qr_x - 4}" y="{qr_y_pos - 4}"
@@ -413,12 +413,12 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
         rx="4" fill="white"/>
   <text x="{width / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
-        fill="#e0d0f0" fill-opacity="0.8">Scan to open the photo page</text>
+        fill="#000000">Scan to open the photo page</text>
   <rect x="{warn_x}" y="{warn_y}" width="{warn_w}" height="{warn_h}" rx="{warn_h / 4}"
         fill="#f5c400"/>
   <text x="{width / 2}" y="{warn_text_y}"
         text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="{warn_size}"
-        fill="#1a0a2a">The picture comes back 3 minutes after this screen.</text>
+        fill="#000000">The picture comes back 3 minutes after this screen.</text>
 
 </svg>"""
     return svg, qr_x, qr_y_pos, qr_size
@@ -447,29 +447,29 @@ def generate_wifi_rejected_svg(width: int, height: int, wake_key: str) -> tuple:
     ]
     text = "\n".join(
         f'  <text x="{width / 2}" y="{title_y + line_gap * (i + 1.4)}" text-anchor="middle"\n'
-        f'        font-family="sans-serif" font-size="{line_size}" fill="#e0d0f0">{line}</text>'
+        f'        font-family="sans-serif" font-size="{line_size}" fill="#000000">{line}</text>'
         for i, line in enumerate(lines)
     )
 
     svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
   <!-- Background -->
-  <rect x="0" y="0" width="{width}" height="{height}" fill="#3d205a"/>
+  <rect x="0" y="0" width="{width}" height="{height}" fill="#ffffff"/>
 
   <!-- Wi-Fi icon with a cross -->
   <g transform="translate({icon_x - icon_scale * 0.5}, {icon_y - icon_scale * 0.5}) scale({icon_scale / 512})"
-     fill="none" stroke="#e0d0f0" stroke-width="36" stroke-linecap="round">
+     fill="none" stroke="#000000" stroke-width="36" stroke-linecap="round">
     <path d="M 76 210 A 260 260 0 0 1 436 210"/>
     <path d="M 146 280 A 160 160 0 0 1 366 280"/>
     <path d="M 214 350 A 64 64 0 0 1 298 350"/>
-    <circle cx="256" cy="420" r="10" fill="#e0d0f0"/>
-    <path d="M 340 330 L 440 430 M 440 330 L 340 430" stroke="#c596f4"/>
+    <circle cx="256" cy="420" r="10" fill="#000000"/>
+    <path d="M 340 330 L 440 430 M 440 330 L 340 430" stroke="#ffffff"/>
   </g>
 
   <!-- Title -->
   <text x="{width / 2}" y="{title_y}" text-anchor="middle"
         font-family="sans-serif" font-size="{title_size}" font-weight="600"
-        fill="#e0d0f0">Wi-Fi password rejected</text>
+        fill="#000000">Wi-Fi password rejected</text>
 {text}
 </svg>"""
     return svg, 0, 0, 0

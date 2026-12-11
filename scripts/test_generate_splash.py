@@ -34,6 +34,22 @@ class SyncReadyScreen(unittest.TestCase):
                 self.assertIn('fill="#f5c400"', svg)
                 self.assertIn('font-weight="bold"', svg)
 
+    def test_every_screen_is_black_white_and_the_panels_yellow(self):
+        # Colours the panel can show as they are: anything else is a dither pattern
+        allowed = {"#000000", "#ffffff", "#f5c400"}
+        screens = [
+            gs.generate_splash_svg,
+            gs.generate_setup_complete_svg,
+            gs.generate_sync_ready_svg,
+            lambda w, h: gs.generate_wifi_rejected_svg(w, h, "BOOT"),
+        ]
+        for generate in screens:
+            for w, h in self.sizes():
+                with self.subTest(size=(w, h)):
+                    svg = generate(w, h)[0]
+                    self.assertEqual(set(re.findall(r"#[0-9a-fA-F]{6}", svg.lower())) - allowed, set())
+                    self.assertNotIn("opacity", svg)  # a grey is a dither pattern
+
     def test_the_warning_fits_on_the_screen(self):
         for w, h in self.sizes():
             with self.subTest(size=(w, h)):
