@@ -2602,7 +2602,7 @@ static esp_err_t color_palette_handler(httpd_req_t *req)
 esp_err_t http_server_init(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    // 51 registered; a registration past the limit fails at boot with only a
+    // 52 registered; a registration past the limit fails at boot with only a
     // log line, so leave room
     config.max_uri_handlers = 56;
     config.stack_size = 12288;       // Increased from 8192 to 12KB
@@ -2611,6 +2611,9 @@ esp_err_t http_server_init(void)
 
     if (httpd_start(&server, &config) == ESP_OK) {
         register_uri("/", HTTP_GET, index_handler);
+        // The web page has a second page of its own (the settings); a reload or
+        // a typed address there must get the same app, which finds its page
+        register_uri("/settings", HTTP_GET, index_handler);
 
         register_uri("/assets/index.css", HTTP_GET, index_css_handler);
 
