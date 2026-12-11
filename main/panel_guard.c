@@ -12,56 +12,66 @@ static bool epoch_known(const panel_guard_t *g, time_t now)
            g->last_epoch <= now;
 }
 
+// A stamp from a counter that was reset (a reset of the RTC domain) is ahead
+// of the counter now and cannot be used
+static bool stamp_valid(const panel_guard_t *g, int64_t mono_sec)
+{
+    return g->have_stamp && g->last_stamp_sec <= mono_sec;
+}
+
 static int remaining(int64_t ready_at, int64_t now)
 {
     int64_t wait = ready_at - now;
     return wait > 0 ? (int) wait : 0;
 }
 
-int panel_guard_wait_sec(const panel_guard_t *g, time_t now, int64_t uptime_sec)
+void panel_guard_anchor(panel_guard_t *g, time_t now, int64_t mono_sec)
 {
-    int wait = 0;
-
-    // Exact within this boot, whatever the clock says
-    if (g->refreshed_this_boot) {
-        wait = remaining(g->last_uptime_sec + PANEL_GUARD_MIN_GAP_SEC, uptime_sec);
+    // A refresh is known to have happened, but neither the clock nor a stamp
+    // can say when: count from now, and from now on the stamp is exact
+    if (!stamp_valid(g, mono_sec) && g->last_epoch > 0 && !epoch_known(g, now)) {
+        g->have_stamp = true;
+        g->last_stamp_sec = mono_sec;
     }
-
-    // Across boots: the persisted wall-clock time
-    if (g->last_epoch > 0 && !g->refreshed_this_boot) {
-        int across;
-        if (epoch_known(g, now)) {
-            across = remaining((int64_t) g->last_epoch + PANEL_GUARD_MIN_GAP_SEC, now);
-        } else {
-            // A refresh happened but its time, or the time now, is unknown
-            // (a clock set back counts too): assume it was at boot
-            across = remaining(PANEL_GUARD_MIN_GAP_SEC, uptime_sec);
-        }
-        if (across > wait) {
-            wait = across;
-        }
-    }
-    return wait;
 }
 
-void panel_guard_note_refresh(panel_guard_t *g, time_t now, int64_t uptime_sec)
+int panel_guard_wait_sec(const panel_guard_t *g, time_t now, int64_t mono_sec)
 {
-    g->refreshed_this_boot = true;
-    g->last_uptime_sec = uptime_sec;
+    // The stamp is exact, whatever the clock says
+    if (stamp_valid(g, mono_sec)) {
+        return remaining(g->last_stamp_sec + PANEL_GUARD_MIN_GAP_SEC, mono_sec);
+    }
+    if (g->last_epoch <= 0) {
+        return 0;  // never refreshed
+    }
+    if (epoch_known(g, now)) {
+        return remaining((int64_t) g->last_epoch + PANEL_GUARD_MIN_GAP_SEC, now);
+    }
+    // Refreshed, but when is unknown and nothing has anchored it yet: the
+    // counter itself is the time since power-up
+    return remaining(PANEL_GUARD_MIN_GAP_SEC, mono_sec);
+}
+
+void panel_guard_note_refresh(panel_guard_t *g, time_t now, int64_t mono_sec)
+{
+    g->have_stamp = true;
+    g->last_stamp_sec = mono_sec;
     g->last_epoch = panel_guard_clock_trusted(now) ? now : PANEL_GUARD_EPOCH_UNKNOWN;
 }
 
-bool panel_guard_plan_sleep(const panel_guard_t *g, time_t now, int64_t uptime_sec, int wanted_sec,
+bool panel_guard_plan_sleep(const panel_guard_t *g, time_t now, int64_t mono_sec, int wanted_sec,
                             int *sleep_sec)
 {
-    int wait = panel_guard_wait_sec(g, now, uptime_sec);
+    int wait = panel_guard_wait_sec(g, now, mono_sec);
     int planned = wanted_sec < wait ? wait : wanted_sec;
 
     // The 24 h limit counts from the last refresh when its time is known,
     // otherwise from now (the sleep itself is the longest the panel can sit)
-    int64_t limit = PANEL_GUARD_MAX_GAP_SEC;
-    if (epoch_known(g, now)) {
-        limit = (int64_t) g->last_epoch + PANEL_GUARD_MAX_GAP_SEC - (int64_t) now;
+    int64_t limit = PANEL_GUARD_MAX_GAP_SEC - PANEL_GUARD_WAKE_MARGIN_SEC;
+    if (stamp_valid(g, mono_sec)) {
+        limit = g->last_stamp_sec + limit - mono_sec;
+    } else if (epoch_known(g, now)) {
+        limit = (int64_t) g->last_epoch + limit - (int64_t) now;
     }
     bool capped = planned > limit;
     if (capped) {
@@ -76,14 +86,17 @@ bool panel_guard_plan_sleep(const panel_guard_t *g, time_t now, int64_t uptime_s
     return capped;
 }
 
-int panel_guard_sleep_sec(const panel_guard_t *g, time_t now, int64_t uptime_sec, int wanted_sec)
+int panel_guard_sleep_sec(const panel_guard_t *g, time_t now, int64_t mono_sec, int wanted_sec)
 {
     int planned;
-    panel_guard_plan_sleep(g, now, uptime_sec, wanted_sec, &planned);
+    panel_guard_plan_sleep(g, now, mono_sec, wanted_sec, &planned);
     return planned;
 }
 
-bool panel_guard_overdue(const panel_guard_t *g, time_t now)
+bool panel_guard_overdue(const panel_guard_t *g, time_t now, int64_t mono_sec)
 {
+    if (stamp_valid(g, mono_sec)) {
+        return mono_sec - g->last_stamp_sec >= PANEL_GUARD_MAX_GAP_SEC;
+    }
     return epoch_known(g, now) && now - g->last_epoch >= PANEL_GUARD_MAX_GAP_SEC;
 }

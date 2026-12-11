@@ -342,7 +342,8 @@ static void button_task(void *arg)
     bool wake_press_pending = false;
     if (BOARD_HAL_WAKEUP_KEY != GPIO_NUM_NC) {
         last_boot_state = gpio_get_level(BOARD_HAL_WAKEUP_KEY);
-        wake_press_pending = (last_boot_state == 0);
+        wake_press_pending = (last_boot_state == 0 &&
+                              power_manager_get_wakeup_source() == WAKEUP_SOURCE_BOOT_BUTTON);
         // Down already: count the hold from now, not from boot, or a press
         // that happens to span this task's start would open WiFi setup
         boot_press_time = xTaskGetTickCount();
@@ -626,7 +627,12 @@ void deep_sleep_wake_main(wakeup_source_t wakeup_src)
     power_manager_reset_sleep_timer();
     rotation_trigger_t trigger =
         is_button_wake ? ROTATION_TRIGGER_ROTATE_BUTTON : ROTATION_TRIGGER_SCHEDULE;
-    power_manager_record_network_wake(trigger_image_rotation(trigger) == ESP_OK);
+    esp_err_t rotation = trigger_image_rotation(trigger);
+    if (rotation != ESP_ERR_NOT_FINISHED) {
+        // (A rotation skipped because the panel was refreshed a moment ago
+        // asked nothing of the network: it counts as neither)
+        power_manager_record_network_wake(rotation == ESP_OK);
+    }
     // Only crashes count against a firmware on trial, so getting through the
     // rotation -- picture shown, unchanged or not fetched -- is what proves it
     ota_mark_healthy();

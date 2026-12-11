@@ -1182,7 +1182,9 @@ static esp_err_t rotate_locked(rotation_trigger_t trigger)
     if (cooling > 0) {
         ESP_LOGW(TAG, "Skipping the %s rotation: the panel was refreshed recently (%d s to go)",
                  rotation_trigger_name(trigger), cooling);
-        return ESP_OK;
+        // Neither a success nor a failure of the fetch: callers must not feed
+        // it to the network backoff
+        return ESP_ERR_NOT_FINISHED;
     }
 
     rotation_mode_t rotation_mode = config_manager_get_rotation_mode();

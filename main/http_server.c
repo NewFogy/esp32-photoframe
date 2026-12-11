@@ -520,6 +520,28 @@ static esp_err_t receive_raw_body(httpd_req_t *req, const char *dest_path)
     return ESP_OK;
 }
 
+// Read and drop a request's body (up to a limit). A refusal sent while the
+// client is still sending can end in a connection reset that takes the answer
+// with it, and the page would report a network failure instead of "try again".
+#define DRAIN_BODY_MAX_BYTES (2 * 1024 * 1024)
+#define DRAIN_BODY_MAX_US (15 * 1000000LL)
+static void drain_request_body(httpd_req_t *req)
+{
+    if (req->content_len == 0 || req->content_len > DRAIN_BODY_MAX_BYTES) {
+        return;  // too much to read for a refusal: the connection is closed instead
+    }
+    char buf[512];
+    size_t remaining = req->content_len;
+    const int64_t started_us = esp_timer_get_time();
+    while (remaining > 0 && esp_timer_get_time() - started_us < DRAIN_BODY_MAX_US) {
+        int got = httpd_req_recv(req, buf, remaining < sizeof(buf) ? remaining : sizeof(buf));
+        if (got <= 0) {
+            break;
+        }
+        remaining -= (size_t) got;
+    }
+}
+
 // Answer 429 when the panel was refreshed too recently to be refreshed again
 // (panel_guard.h: 180 s). Asked at the start of a request that would refresh
 // the panel, before a body is read: an upload that display_manager then
@@ -531,6 +553,7 @@ static bool refuse_while_panel_cools(httpd_req_t *req)
         return false;
     }
     ESP_LOGW(TAG, "Panel refreshed recently, refusing for %d s", wait);
+    drain_request_body(req);
     char retry_after[12];
     snprintf(retry_after, sizeof(retry_after), "%d", wait);
     char message[96];
@@ -553,7 +576,7 @@ static esp_err_t display_image_direct_unlocked(httpd_req_t *req)
     power_manager_reset_sleep_timer();
 
     if (refuse_while_panel_cools(req)) {
-        return ESP_FAIL;
+        return ESP_OK;  // answered
     }
 
     // Check if display is already busy
@@ -890,9 +913,10 @@ static esp_err_t delete_image_handler(httpd_req_t *req)
 static esp_err_t display_image_direct_handler(httpd_req_t *req)
 {
     if (!work_guard_try_lock_staging()) {
+        drain_request_body(req);
         httpd_resp_set_status(req, "409 Conflict");
         httpd_resp_sendstr(req, "The frame is busy with another picture. Try again in a minute.");
-        return ESP_FAIL;
+        return ESP_OK;  // answered
     }
     esp_err_t result = display_image_direct_unlocked(req);
     work_guard_unlock_staging();
@@ -910,7 +934,7 @@ static esp_err_t display_image_handler(httpd_req_t *req)
     power_manager_reset_sleep_timer();
 
     if (refuse_while_panel_cools(req)) {
-        return ESP_FAIL;
+        return ESP_OK;  // answered
     }
 
     // Check if display is already busy
@@ -1065,9 +1089,8 @@ static void delayed_sleep_task(void *arg)
 // GET /api/sync: the state of a sync started with the BOOT button
 static esp_err_t sync_state_handler(httpd_req_t *req)
 {
-    // The page asks while it is open: that is someone looking, stay awake
-    power_manager_reset_sleep_timer();
-
+    // (Not a keep-alive: the page's own keep-alive does that, and a poll from
+    // anything else must not keep a battery frame awake)
     sync_mode_state_t state;
     sync_mode_get_state(&state, 1);  // this request is one of those in flight
 
@@ -1143,7 +1166,7 @@ static esp_err_t sync_end_handler(httpd_req_t *req)
     httpd_resp_sendstr(req, json_str);
     free(json_str);
     cJSON_Delete(root);
-    return result == SYNC_END_OK ? ESP_OK : ESP_FAIL;
+    return ESP_OK;  // answered, whatever the answer was
 }
 
 static esp_err_t sleep_handler(httpd_req_t *req)
@@ -1220,7 +1243,7 @@ static esp_err_t rotate_handler(httpd_req_t *req)
     power_manager_reset_sleep_timer();
 
     if (refuse_while_panel_cools(req)) {
-        return ESP_FAIL;
+        return ESP_OK;  // answered
     }
 
     // Synchronous rotation as requested by maintainer
@@ -1228,7 +1251,14 @@ static esp_err_t rotate_handler(httpd_req_t *req)
     if (rotated == ESP_ERR_INVALID_STATE) {
         httpd_resp_set_status(req, "409 Conflict");
         httpd_resp_sendstr(req, "The frame is busy with another picture. Try again in a minute.");
-        return ESP_FAIL;
+        return ESP_OK;  // answered
+    }
+    if (rotated == ESP_ERR_NOT_FINISHED) {
+        // The panel was refreshed between the check at the top and here
+        httpd_resp_set_status(req, "429 Too Many Requests");
+        httpd_resp_sendstr(req,
+                           "The panel was refreshed a moment ago. Try again in a few minutes.");
+        return ESP_OK;  // answered
     }
     if (rotated == ESP_OK) {
         // The server answered. A timer wake whose own fetch just failed keeps
@@ -2224,7 +2254,7 @@ static esp_err_t display_calibration_handler(httpd_req_t *req)
     ESP_LOGI(TAG, "Displaying calibration pattern on e-paper");
 
     if (refuse_while_panel_cools(req)) {
-        return ESP_FAIL;
+        return ESP_OK;  // answered
     }
 
     // Generate and display calibration pattern dynamically

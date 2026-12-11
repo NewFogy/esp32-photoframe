@@ -467,6 +467,10 @@ void power_manager_enter_sleep(void)
     // left on the panel for days
     sync_mode_finish_before_sleep();
     wait_for_work_to_finish();
+    // Before the sleep is planned, and for good: a refresh that began after
+    // the plan was made would leave the wake time wrong. The plan below, and
+    // everything that follows, are made with the panel held.
+    hold_panel_until_sleep();
     power_manager_disable_auto_light_sleep();
 
     // How long this wake kept the chip up: the number that battery life
@@ -515,7 +519,7 @@ void power_manager_enter_sleep(void)
     }
 
     bool shortened = false;
-    int planned = display_manager_plan_sleep_sec(wake_seconds, &shortened);
+    int planned = display_manager_plan_sleep_sec_locked(wake_seconds, &shortened);
     if (planned != wake_seconds) {
         ESP_LOGI(TAG, "Waking in %d s, not %d s: panel refresh limits", planned, wake_seconds);
     }
@@ -554,9 +558,6 @@ void power_manager_enter_sleep(void)
     // and loses the tail of every session. Nothing past this point logs
     // anything that needs to survive. Capture resumes on the next boot.
     debug_log_flush();
-
-    // The panel must not be mid-refresh when the board cuts its power
-    hold_panel_until_sleep();
 
     ESP_LOGI(TAG, "Configuring Board HAL for deep sleep");
     board_hal_prepare_for_sleep();

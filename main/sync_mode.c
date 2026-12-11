@@ -20,7 +20,12 @@ static const char *TAG = "sync_mode";
 
 // How long the page keeps seeing "done" before the frame sleeps
 #define SYNC_DONE_LINGER_MS 5000
-#define SYNC_END_TASK_STACK 8192
+// A rotation (a fetch and a decode) runs on this task, and then the sleep (an
+// HTTPS notify): deeper than the 8 KB the button and timer tasks get
+#define SYNC_END_TASK_STACK 12288
+// Giving up on waiting for the panel: if it never frees up, the frame sleeps
+// anyway rather than stay awake for ever
+#define SYNC_RESTORE_MAX_WAIT_SEC 300
 
 static sync_session_t session;
 static bool session_done;
@@ -39,19 +44,20 @@ static bool show_address_screen(void)
         return false;
     }
 
-    // Asked before the lock is taken: the query takes it too
-    int wait = display_manager_refresh_wait_sec();
-    if (wait > 0) {
-        ESP_LOGW(TAG, "Not drawing the address: the panel was refreshed recently (%d s to go)",
-                 wait);
-        return false;
-    }
-
     char url[32];
     snprintf(url, sizeof(url), "http://%s", ip);
 
     if (display_manager_lock() != ESP_OK) {
         ESP_LOGW(TAG, "The panel is busy; leaving it alone");
+        return false;
+    }
+    // Asked with the lock held: nothing can refresh the panel between the
+    // answer and the drawing
+    int wait = display_manager_refresh_wait_sec_locked();
+    if (wait > 0) {
+        display_manager_unlock();
+        ESP_LOGW(TAG, "Not drawing the address: the panel was refreshed recently (%d s to go)",
+                 wait);
         return false;
     }
     esp_err_t err = splash_screen_display_sync(url);
@@ -116,7 +122,7 @@ static void restore_panel(sync_after_t after)
         return;
     }
 
-    for (;;) {
+    for (int waited = 0; waited < SYNC_RESTORE_MAX_WAIT_SEC; waited++) {
         int wait = display_manager_refresh_wait_sec();
         if (wait <= 0) {
             break;
@@ -126,13 +132,14 @@ static void restore_panel(sync_after_t after)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
-    esp_err_t err = ESP_FAIL;
     if (after == SYNC_AFTER_ROTATE) {
-        err = trigger_image_rotation(ROTATION_TRIGGER_API);
+        trigger_image_rotation(ROTATION_TRIGGER_API);
     }
-    if (err != ESP_OK) {
-        // No albums to show from, or a rotation was already running: the
-        // address screen still has to go
+    // A rotation can end without having drawn anything (no album is on
+    // display, the server answered 304, another rotation held the staging
+    // files). The panel was refreshed just now if it has to wait again; if not,
+    // the address screen is still up and the picture goes back instead
+    if (display_manager_refresh_wait_sec() <= 0) {
         display_manager_redisplay_current();
     }
 }
@@ -145,8 +152,9 @@ static bool will_sleep_after_sync(void)
 
 static void end_task(void *arg)
 {
+    // (work_guard_begin() was called when the end was accepted: sleep and
+    // auto-sleep wait for this task, with no gap between the two)
     sync_after_t after = (sync_after_t) (intptr_t) arg;
-    work_guard_begin();  // sleep and auto-sleep wait for this
     restore_panel(after);
 
     bool sleeping = will_sleep_after_sync();
@@ -184,9 +192,13 @@ sync_end_result_t sync_mode_request_end(int own_requests)
     if (result != SYNC_END_OK) {
         return result;
     }
+    // Counted as work in flight from now: a sleep that starts before the task
+    // does would otherwise see nothing to wait for
+    work_guard_begin();
     if (xTaskCreate(end_task, "sync_end", SYNC_END_TASK_STACK, (void *) (intptr_t) after, 5,
                     NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the end task");
+        work_guard_end();
         portENTER_CRITICAL(&session_lock);
         session.ending = false;
         portEXIT_CRITICAL(&session_lock);
@@ -201,6 +213,11 @@ void sync_mode_button_pressed(void)
         return;
     }
     sync_end_result_t result = sync_mode_request_end(0);
+    if (result == SYNC_END_UPLOADING) {
+        // A request that only asked for the state counts as work for a moment
+        vTaskDelay(pdMS_TO_TICKS(400));
+        result = sync_mode_request_end(0);
+    }
     if (result == SYNC_END_OK || result == SYNC_END_ALREADY_ENDING) {
         return;
     }
@@ -228,7 +245,11 @@ void sync_mode_finish_before_sleep(void)
         return;
     }
     ESP_LOGI(TAG, "Sleeping with a sync still running: putting the panel back first");
+    // Work in flight while the panel is put back: a second sleep request, from
+    // another task, waits for this one instead of cutting it off
+    work_guard_begin();
     restore_panel(after);
+    work_guard_end();
 
     portENTER_CRITICAL(&session_lock);
     session_done = true;

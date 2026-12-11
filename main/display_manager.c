@@ -19,8 +19,10 @@
 #include "config_manager.h"
 #include "display_type.h"
 #include "epaper.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_private/esp_clk.h"
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -62,15 +64,34 @@ static uint8_t *epd_image_buffer = NULL;
 static uint32_t image_buffer_size;
 
 // The panel's refresh limits (panel_guard.h): 180 s between refreshes, and a
-// refresh at least every 24 h. The time of the last refresh is kept in NVS so
-// a restart or a power cut does not forget it. The state is read and written
-// with the display mutex held.
+// refresh at least every 24 h. The guard remembers the last refresh by its
+// wall-clock time, kept in NVS so a power cut does not forget it, and by a
+// stamp of the RTC counter, kept in RTC memory: that survives deep sleep and
+// resets, does not depend on the clock being set, and is lost together with
+// the counter on a power cut. The state is read and written with the display
+// mutex held.
 #define NVS_LAST_REFRESH_KEY "last_refresh"
 static panel_guard_t refresh_guard;
+RTC_DATA_ATTR static bool rtc_have_stamp = false;
+RTC_DATA_ATTR static int64_t rtc_last_stamp_sec = 0;
 
-static int64_t uptime_sec(void)
+// Where the finished frame of a picture is kept when its source cannot show it
+// again: a streamed JPG or PNG original is not the picture (it was scaled and
+// dithered on the way), and may be the thumbnail. Refreshing the panel without
+// a new picture (the 24 h limit, ending a sync) draws this instead.
+#define LAST_FRAME_PATH FS_MOUNT_POINT "/.last_frame.epdgz"
+
+static esp_err_t display_save_frame_epdgz(const char *path);
+
+static int64_t mono_sec(void)
 {
-    return esp_timer_get_time() / 1000000;
+    return esp_clk_rtc_time() / 1000000;
+}
+
+static void keep_stamp(void)
+{
+    rtc_have_stamp = refresh_guard.have_stamp;
+    rtc_last_stamp_sec = refresh_guard.last_stamp_sec;
 }
 
 static void load_last_refresh(void)
@@ -83,13 +104,34 @@ static void load_last_refresh(void)
         }
         nvs_close(nvs_handle);
     }
+    refresh_guard.have_stamp = rtc_have_stamp;
+    refresh_guard.last_stamp_sec = rtc_last_stamp_sec;
 }
 
-// Remember that the panel was just refreshed. Called once per refresh, so at
-// most once every 180 s, which is also how often this writes flash.
+// Bring the guard up to date before it is asked anything: a refresh that
+// happened at a time nobody can tell is counted from now (once; the stamp is
+// exact after that). With the display mutex held.
+static void prepare_guard_locked(void)
+{
+    panel_guard_anchor(&refresh_guard, time(NULL), mono_sec());
+    keep_stamp();
+}
+
+// The panel is about to be refreshed: remember it at once, in RAM and RTC
+// memory, so that a crash or a brownout during the 25 s update is not
+// forgotten and does not bring a retry straight away
+static void note_refresh_begin_locked(void)
+{
+    panel_guard_note_refresh(&refresh_guard, time(NULL), mono_sec());
+    keep_stamp();
+}
+
+// The panel was refreshed: the same again, and the time in flash. Called once
+// per refresh, so at most once every 180 s, which is also how often this
+// writes flash.
 static void note_refresh_locked(void)
 {
-    panel_guard_note_refresh(&refresh_guard, time(NULL), uptime_sec());
+    note_refresh_begin_locked();
 
     nvs_handle_t nvs_handle;
     if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs_handle) == ESP_OK) {
@@ -103,7 +145,8 @@ static void note_refresh_locked(void)
 // the display mutex held, before any work is spent on the picture.
 static bool refresh_refused(const char *what)
 {
-    int wait = panel_guard_wait_sec(&refresh_guard, time(NULL), uptime_sec());
+    prepare_guard_locked();
+    int wait = panel_guard_wait_sec(&refresh_guard, time(NULL), mono_sec());
     if (wait <= 0) {
         return false;
     }
@@ -112,31 +155,29 @@ static bool refresh_refused(const char *what)
     return true;
 }
 
+int display_manager_refresh_wait_sec_locked(void)
+{
+    prepare_guard_locked();
+    return panel_guard_wait_sec(&refresh_guard, time(NULL), mono_sec());
+}
+
 int display_manager_refresh_wait_sec(void)
 {
     // A refresh in progress means the panel was just refreshed (or is about to be)
     if (!display_mutex || xSemaphoreTake(display_mutex, 0) != pdTRUE) {
         return PANEL_GUARD_MIN_GAP_SEC;
     }
-    int wait = panel_guard_wait_sec(&refresh_guard, time(NULL), uptime_sec());
+    int wait = display_manager_refresh_wait_sec_locked();
     xSemaphoreGive(display_mutex);
     return wait;
 }
 
-int display_manager_plan_sleep_sec(int wanted_sec, bool *refresh_only)
+int display_manager_plan_sleep_sec_locked(int wanted_sec, bool *refresh_only)
 {
+    prepare_guard_locked();
     int planned = wanted_sec;
-    bool capped = false;
-    if (display_mutex && xSemaphoreTake(display_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
-        capped =
-            panel_guard_plan_sleep(&refresh_guard, time(NULL), uptime_sec(), wanted_sec, &planned);
-        xSemaphoreGive(display_mutex);
-    } else {
-        // A refresh is in progress: the panel was just refreshed
-        if (planned < PANEL_GUARD_MIN_GAP_SEC) {
-            planned = PANEL_GUARD_MIN_GAP_SEC;
-        }
-    }
+    bool capped =
+        panel_guard_plan_sleep(&refresh_guard, time(NULL), mono_sec(), wanted_sec, &planned);
     if (refresh_only) {
         *refresh_only = capped;
     }
@@ -148,31 +189,52 @@ bool display_manager_refresh_overdue(void)
     if (!display_mutex || xSemaphoreTake(display_mutex, 0) != pdTRUE) {
         return false;
     }
-    bool overdue = panel_guard_overdue(&refresh_guard, time(NULL));
+    prepare_guard_locked();
+    bool overdue = panel_guard_overdue(&refresh_guard, time(NULL), mono_sec());
     xSemaphoreGive(display_mutex);
     return overdue;
 }
 
+static esp_err_t show_image_impl(const char *filename, bool record);
+
+// The original of a streamed picture, kept as .current.jpg / .current.png for
+// /api/current_image. It is neither what is on the panel nor (for a JPG) even
+// necessarily the picture: a thumbnail may take the .jpg name
+static bool is_streamed_original(const char *path)
+{
+    return strcmp(path, CURRENT_JPG_PATH) == 0 || strcmp(path, CURRENT_PNG_PATH) == 0;
+}
+
 esp_err_t display_manager_redisplay_current(void)
 {
-    // The link file holds the path of the picture on the panel
+    // The finished frame kept for a picture that cannot be shown again from
+    // its source; failing that, the display-ready file the link names (an
+    // album's picture, a staged .epdgz or .bmp)
     char path[256] = {0};
-    size_t len = 0;
-    FILE *fp = fopen(CURRENT_IMAGE_LINK, "r");
-    if (fp) {
-        len = fread(path, 1, sizeof(path) - 1, fp);
-        fclose(fp);
+    bool from_frame = false;
+    if (access(LAST_FRAME_PATH, R_OK) == 0) {
+        snprintf(path, sizeof(path), "%s", LAST_FRAME_PATH);
+        from_frame = true;
+    } else {
+        size_t len = 0;
+        FILE *fp = fopen(CURRENT_IMAGE_LINK, "r");
+        if (fp) {
+            len = fread(path, 1, sizeof(path) - 1, fp);
+            fclose(fp);
+        }
+        path[len] = '\0';
     }
-    path[len] = '\0';
 
     esp_err_t err = ESP_ERR_NOT_FOUND;
-    if (path[0] && access(path, R_OK) == 0) {
-        err = display_manager_show_image(path);
+    if (path[0] && !is_streamed_original(path) && access(path, R_OK) == 0) {
+        // The frame is not a new picture: the link and the current image stay as they are
+        err = show_image_impl(path, !from_frame);
     }
-    if (err != ESP_OK) {
-        // Nothing to show again (a cleared panel, a setup screen), or it could
-        // not be shown. Count the attempt anyway: the wake that exists to
-        // refresh the panel would otherwise come back every few minutes for ever.
+    // Nothing to show again (a cleared panel, a setup screen) or it could not
+    // be shown: count the attempt, so the wake that exists to refresh the panel
+    // does not come back every few minutes for ever. A refusal (too soon) or a
+    // panel that stayed busy is not an attempt: it is tried again.
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE && err != ESP_ERR_TIMEOUT) {
         ESP_LOGW(TAG, "Could not show the current picture again (%s); the next try is in 24 h",
                  esp_err_to_name(err));
         display_manager_note_refresh();
@@ -193,6 +255,19 @@ void display_manager_note_refresh(void)
     }
     note_refresh_locked();
     xSemaphoreGive(display_mutex);
+}
+
+// Keep the frame that is in the buffer (before the badge goes on) so it can be
+// drawn again. A frame on a RAM file system would be lost with the next sleep.
+static void keep_last_frame_locked(void)
+{
+    if (!storage_has_persistent_storage()) {
+        return;
+    }
+    if (display_save_frame_epdgz(LAST_FRAME_PATH) != ESP_OK) {
+        ESP_LOGW(TAG, "Could not keep the frame; it cannot be drawn again");
+        unlink(LAST_FRAME_PATH);
+    }
 }
 
 // Load last displayed image from NVS
@@ -390,6 +465,13 @@ void display_manager_unlock(void)
 
 esp_err_t display_manager_show_image(const char *filename)
 {
+    return show_image_impl(filename, true);
+}
+
+// record: this is a new picture (remember it as the current one); false when
+// an earlier frame is drawn again
+static esp_err_t show_image_impl(const char *filename, bool record)
+{
     if (!filename || strlen(filename) == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -463,6 +545,7 @@ esp_err_t display_manager_show_image(const char *filename)
     draw_low_battery_badge();
 
     ESP_LOGI(TAG, "Calling epaper_display...");
+    note_refresh_begin_locked();
     epaper_display(epd_image_buffer);
     note_refresh_locked();
     ESP_LOGI(TAG, "epaper_display returned successfully");
@@ -470,10 +553,14 @@ esp_err_t display_manager_show_image(const char *filename)
     ESP_LOGI(TAG, "E-paper display update complete");
     ESP_LOGI(TAG, "Free heap after display: %lu bytes", esp_get_free_heap_size());
 
-    strncpy(current_image, filename, sizeof(current_image) - 1);
+    if (record) {
+        strncpy(current_image, filename, sizeof(current_image) - 1);
 
-    create_image_link(filename);
-    ESP_LOGD(TAG, "Created link to: %s", filename);
+        create_image_link(filename);
+        ESP_LOGD(TAG, "Created link to: %s", filename);
+        // The file is the picture now; a frame kept for an earlier one is stale
+        unlink(LAST_FRAME_PATH);
+    }
 
     xSemaphoreGive(display_mutex);
 
@@ -516,9 +603,11 @@ esp_err_t display_manager_show_rgb_buffer(const uint8_t *rgb_buffer, int width, 
     ESP_LOGI(TAG, "Starting e-paper display update (this takes ~30 seconds)");
     ESP_LOGI(TAG, "Free heap before epaper_display: %lu bytes", esp_get_free_heap_size());
 
+    keep_last_frame_locked();
     draw_low_battery_badge();
 
     ESP_LOGI(TAG, "Calling epaper_display...");
+    note_refresh_begin_locked();
     epaper_display(epd_image_buffer);
     note_refresh_locked();
     ESP_LOGI(TAG, "epaper_display returned successfully");
@@ -708,9 +797,19 @@ esp_err_t display_manager_end_rgb_stream(bool show, const display_publish_t *pub
             result = ESP_ERR_NOT_FINISHED;
         }
 
+        // A picture kept in an album can be shown again from there. One that
+        // was only streamed (its source, a JPG or PNG original, is not the
+        // picture and may be a thumbnail) is kept as the finished frame
+        if (pub && pub->save_path && result == ESP_OK) {
+            unlink(LAST_FRAME_PATH);
+        } else {
+            keep_last_frame_locked();
+        }
+
         draw_low_battery_badge();
 
         ESP_LOGI(TAG, "Starting e-paper display update (this takes ~30 seconds)");
+        note_refresh_begin_locked();
         epaper_display(epd_image_buffer);
         note_refresh_locked();
         ESP_LOGI(TAG, "E-paper display update complete");
@@ -744,11 +843,13 @@ esp_err_t display_manager_clear(void)
     }
 
     epaper_clear(epd_image_buffer, EPD_7IN3E_WHITE);
+    note_refresh_begin_locked();
     epaper_display(epd_image_buffer);
     note_refresh_locked();
 
     // Remove the current image link so API returns 404
     unlink(CURRENT_IMAGE_LINK);
+    unlink(LAST_FRAME_PATH);
     current_image[0] = '\0';
     save_last_displayed_image("");
 
@@ -783,8 +884,11 @@ esp_err_t display_manager_show_calibration(void)
     }
 
     // Display the buffer
+    note_refresh_begin_locked();
     epaper_display(epd_image_buffer);
     note_refresh_locked();
+    // The calibration pattern is not a picture to draw again
+    unlink(LAST_FRAME_PATH);
 
     xSemaphoreGive(display_mutex);
 

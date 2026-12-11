@@ -612,7 +612,7 @@ A sync starts when the BOOT button wakes the frame: the web page is ready for ph
 
 ### `GET /api/sync`
 
-The state of the sync. Asking also keeps the frame awake.
+The state of the sync. (It does not keep the frame awake; `POST /api/keep_alive` does.)
 
 **Response:**
 ```json
