@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import ImageUpload from "./ImageUpload.vue";
-import { useAppStore, useSettingsStore } from "../stores";
+import { useAppStore, useSettingsStore, useUploadsStore } from "../stores";
 import { fakeFetch, jsonResponse, textResponse } from "../test/fakeFetch.js";
 import { installFakeCanvas } from "../test/canvas.js";
 import { mountApp } from "../test/mount.js";
@@ -198,6 +198,57 @@ describe("uploading", () => {
     await button(wrapper, "Upload").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(lib.createEPDGZ).toHaveBeenCalledWith(expect.anything(), { grayscale: true });
+  });
+
+  describe("several photos at once", () => {
+    async function chooseMany(wrapper, names) {
+      const input = wrapper.find('input[type="file"]');
+      Object.defineProperty(input.element, "files", {
+        value: names.map((name) => new File(["jpeg"], name, { type: "image/jpeg" })),
+        configurable: true,
+      });
+      await input.trigger("change");
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it("lets several photos be chosen", async () => {
+      const { wrapper } = await mounted();
+      expect(wrapper.find('input[type="file"]').attributes("multiple")).toBeDefined();
+      expect(wrapper.text()).toContain("Choose several photos to add them all at once");
+    });
+
+    it("adds several photos to the batch, for the selected album, without opening the editor", async () => {
+      const { wrapper } = await mounted();
+      const uploads = useUploadsStore();
+      uploads.enqueue = vi.fn();
+      await chooseMany(wrapper, ["a.jpg", "b.jpg", "c.jpg"]);
+      expect(uploads.enqueue).toHaveBeenCalledTimes(1);
+      expect(uploads.enqueue.mock.calls[0][0].map((f) => f.name)).toEqual([
+        "a.jpg",
+        "b.jpg",
+        "c.jpg",
+      ]);
+      expect(wrapper.find(".image-processing").exists()).toBe(false);
+    });
+
+    it("still opens the editor for one photo", async () => {
+      const { wrapper } = await mounted();
+      const uploads = useUploadsStore();
+      uploads.enqueue = vi.fn();
+      await chooseMany(wrapper, ["a.jpg"]);
+      expect(uploads.enqueue).not.toHaveBeenCalled();
+      expect(wrapper.find(".image-processing").exists()).toBe(true);
+    });
+
+    it("says several photos need an SD card on a frame without storage", async () => {
+      const { wrapper } = await mounted({}, { ...STORAGE, sdcard_inserted: false });
+      const uploads = useUploadsStore();
+      uploads.enqueue = vi.fn();
+      await chooseMany(wrapper, ["a.jpg", "b.jpg"]);
+      expect(uploads.enqueue).not.toHaveBeenCalled();
+      expect(snackbar()).toContain("Several photos can only be added to a frame with an SD card");
+      expect(wrapper.text()).not.toContain("Choose several photos");
+    });
   });
 
   it("keeps the photo when the frame refuses it", async () => {

@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onMounted, computed, watch } from "vue";
-import { useAppStore, useSettingsStore } from "../stores";
+import { useAppStore, useSettingsStore, useUploadsStore } from "../stores";
 import ImageProcessing from "./ImageProcessing.vue";
+import UploadQueue from "./UploadQueue.vue";
 import { IDENTITY, orientCanvas } from "../utils/orientation";
 import ProcessingControls from "./ProcessingControls.vue";
 import { wideEdit } from "../utils/uiPrefs";
@@ -9,6 +10,7 @@ import { uploadBaseName } from "../utils/uploadName";
 
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
+const uploadsStore = useUploadsStore();
 
 function toggleWideEdit() {
   wideEdit.value = !wideEdit.value;
@@ -78,9 +80,24 @@ function triggerFileSelect() {
 }
 
 async function onFileSelected(event) {
-  const file = event.target.files?.[0];
-  if (!file) return;
-  await processFile(file);
+  const files = Array.from(event.target.files ?? []);
+  if (files.length === 0) return;
+
+  // One photo opens the editor; several are added as they are, at the default
+  // framing, each with its own progress (UploadQueue)
+  if (files.length > 1) {
+    if (!canSaveToAlbum.value) {
+      showMessage(
+        "Several photos can only be added to a frame with an SD card. Choose one photo to show it.",
+        "error"
+      );
+    } else {
+      uploadsStore.enqueue(files);
+    }
+    if (fileInput.value) fileInput.value.value = "";
+    return;
+  }
+  await processFile(files[0]);
 }
 
 async function processFile(file) {
@@ -540,6 +557,7 @@ async function generateAiImage() {
         ref="fileInput"
         type="file"
         accept="image/*"
+        multiple
         style="display: none"
         @change="onFileSelected"
       />
@@ -557,6 +575,9 @@ async function generateAiImage() {
         <v-icon icon="mdi-cloud-upload" size="64" color="grey" />
         <p class="text-h6 mt-4">Click or drag image to upload</p>
         <p class="text-body-2 text-grey">Supports: JPG, PNG, WebP, GIF, BMP; HEIC only in Safari</p>
+        <p v-if="canSaveToAlbum" class="text-body-2 text-grey">
+          Choose several photos to add them all at once
+        </p>
         <div class="my-3 d-flex align-center" style="width: 100%">
           <v-divider />
           <span class="mx-2 text-grey text-caption">OR</span>
@@ -594,6 +615,9 @@ async function generateAiImage() {
           />
         </div>
       </div>
+
+      <!-- Several photos added at once, each with its progress -->
+      <UploadQueue class="mt-4" />
     </v-card-text>
 
     <v-card-actions v-if="showPreview" class="px-4 pb-4">

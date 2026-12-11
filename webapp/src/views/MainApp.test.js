@@ -75,6 +75,33 @@ describe("MainApp", () => {
     expect(fetch.to("GET /api/images")[0].query).toEqual({ album: "Default" });
   });
 
+  it("watches for a sync started on the frame, after the first loads, and stops on leaving", async () => {
+    const { fetch } = frame(INFO, {
+      "GET /api/sync": {
+        active: true,
+        ending: false,
+        done: false,
+        address_shown: false,
+        can_end: true,
+        blocked: "ok",
+        photos_added: 0,
+        refresh_in: 0,
+      },
+    });
+    const wrapper = await mounted();
+    const paths = fetch.calls.map((c) => c.path);
+    expect(paths.indexOf("/api/sync")).toBeGreaterThan(paths.indexOf("/api/system-info"));
+    expect(wrapper.find(".sync-banner").exists()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fetch.to("GET /api/sync").length).toBeGreaterThanOrEqual(2);
+
+    wrapper.unmount();
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(fetch.to("GET /api/sync")).toHaveLength(0);
+  });
+
   it("shows the footer from the frame's info", async () => {
     frame();
     const wrapper = await mounted();

@@ -1,18 +1,23 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { useAppStore, useSettingsStore } from "../stores";
+import { useAppStore, useSettingsStore, useSyncStore } from "../stores";
 import AppHeader from "../components/AppHeader.vue";
 import AlbumGallery from "../components/AlbumGallery.vue";
+import SyncBanner from "../components/SyncBanner.vue";
 import ImageUpload from "../components/ImageUpload.vue";
 import SettingsPanel from "../components/SettingsPanel.vue";
 import OtaUpdate from "../components/OtaUpdate.vue";
 
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
+const syncStore = useSyncStore();
 
 onMounted(async () => {
   // Load system info first to check for SD card
   await appStore.loadSystemInfo();
+
+  // Is a sync (started with the wake button) running on the frame?
+  syncStore.startPolling();
 
   await Promise.all([
     appStore.loadBatteryStatus(),
@@ -95,6 +100,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  syncStore.stopPolling();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   stopKeepAlive();
   stopWakeRetry();
@@ -107,6 +113,8 @@ onUnmounted(() => {
 
     <v-main class="bg-grey-lighten-4">
       <v-container class="py-6" style="max-width: 1200px">
+        <SyncBanner />
+
         <v-alert
           v-if="
             appStore.systemInfo.has_sdcard &&
