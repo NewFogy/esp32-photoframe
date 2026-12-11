@@ -160,6 +160,25 @@ target_include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/../main
 )
 
+# The rules of a sync session: when it may end, what the panel needs afterwards
+add_executable(
+  sync_session_test
+  test_sync_session.cpp
+  ../main/sync_session.c
+)
+
+target_link_libraries(
+  sync_session_test
+  GTest::gtest_main
+)
+
+target_include_directories(
+  sync_session_test
+  PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../main
+)
+
 # The staging lock and the in-flight count (threads: it is used from several tasks)
 find_package(Threads REQUIRED)
 add_executable(
@@ -319,6 +338,7 @@ gtest_discover_tests(http_auth_test)
 gtest_discover_tests(network_backoff_test)
 gtest_discover_tests(panel_guard_test)
 gtest_discover_tests(work_guard_test)
+gtest_discover_tests(sync_session_test)
 gtest_discover_tests(image_pick_test)
 gtest_discover_tests(crash_record_test)
 gtest_discover_tests(epaper_row_test)

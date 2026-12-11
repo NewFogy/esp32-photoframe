@@ -34,6 +34,7 @@ set(SOURCES
     "rtc_clock.c"
     "splash_screen.c"
     "storage.c"
+    "sync_session.c"
     "cron.c"
     "utils.c"
     "http_auth.c"
