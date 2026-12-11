@@ -37,6 +37,7 @@ const STATUS_TEXT = {
   403: "Forbidden",
   404: "Not Found",
   405: "Method Not Allowed",
+  409: "Conflict",
   429: "Too Many Requests",
   500: "Internal Server Error",
   502: "Bad Gateway",
@@ -401,9 +402,59 @@ export function createMockFrame({ profile = "e1002" } = {}) {
     return { image, thumbnail };
   }
 
+  // Why POST /api/sync/end would be refused, "ok" when it would not be
+  function syncBlocked() {
+    const sync = state.sync;
+    if (!sync.active) return "not_active";
+    if (sync.ending) return "ending";
+    if (sync.uploading) return "uploading";
+    if (sync.pageBusy) return "page_busy";
+    return "ok";
+  }
+
   const routes = {
     "GET /api/system-info": (req, res) => sendJson(res, state.system),
     "GET /api/battery": (req, res) => sendJson(res, state.battery),
+    // docs/API.md, Sync
+    "GET /api/sync": (req, res) => {
+      const sync = state.sync;
+      if (!sync.supported) throw new HttpError(404, "Not found");
+      sendJson(res, {
+        active: sync.active,
+        ending: sync.ending,
+        done: sync.done,
+        sleeping: sync.sleeping,
+        address_shown: sync.addressShown,
+        can_end: syncBlocked() === "ok",
+        blocked: syncBlocked(),
+        photos_added: sync.photosAdded,
+        refresh_in: sync.ending ? sync.refreshWait : 0,
+      });
+    },
+    "POST /api/sync/busy": async (req, res) => {
+      if (!state.sync.supported) throw new HttpError(404, "Not found");
+      const json = parseJson(await readBody(req));
+      if (typeof json?.busy !== "boolean") {
+        throw new HttpError(400, 'Expected {"busy": true|false}');
+      }
+      state.sync.pageBusy = json.busy;
+      sendJson(res, { status: "success" });
+    },
+    "POST /api/sync/end": (req, res) => {
+      const sync = state.sync;
+      if (!sync.supported) throw new HttpError(404, "Not found");
+      const blocked = syncBlocked();
+      if (blocked !== "ok") {
+        sendJson(
+          res,
+          { status: "error", reason: blocked, message: `Cannot end the sync: ${blocked}` },
+          409
+        );
+        return;
+      }
+      sync.ending = true;
+      sendJson(res, { status: "ending", refresh_in: sync.refreshWait });
+    },
     "POST /api/keep_alive": (req, res) => {
       state.keepAlives++;
       sendJson(res, '{"status":"ok"}');
@@ -575,6 +626,7 @@ export function createMockFrame({ profile = "e1002" } = {}) {
         contentType: image.contentType,
         thumbnail: { filename: `${base}.jpg`, data: Buffer.from(thumbnail.data) },
       });
+      if (state.sync.active) state.sync.photosAdded++;
       state.system.storage_used += image.data.length + thumbnail.data.length;
       sendJson(res, { status: "success", filepath: `${storageRoot()}/${albumName}/${filename}` });
     },

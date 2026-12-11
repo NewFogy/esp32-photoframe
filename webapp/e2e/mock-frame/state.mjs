@@ -310,6 +310,20 @@ export function createState(profileName = "e1002") {
     factoryResets: 0,
     sleeps: 0,
     keepAlives: 0,
+    // The sync session (BOOT button). Off: the frame answers 404, as firmware
+    // from before sync does. Tests turn it on with a patch, e.g. { sync: { supported: true, active: true } }
+    sync: {
+      supported: false,
+      active: false,
+      ending: false,
+      done: false,
+      sleeping: false,
+      addressShown: true,
+      photosAdded: 0,
+      refreshWait: 180, // seconds the panel still has to wait when the end is accepted
+      pageBusy: false, // the page's last POST /api/sync/busy
+      uploading: false, // a photo is being saved (tests set it)
+    },
     provision: {
       // Raw scan results; the frame drops hidden networks, keeps the strongest
       // entry per SSID and sorts by signal
