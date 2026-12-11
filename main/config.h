@@ -181,6 +181,7 @@ typedef enum { IP_MODE_DHCP = 0, IP_MODE_STATIC = 1 } ip_mode_t;
 #define NVS_DEBUG_LOG_KEY "debug_log"
 #define NVS_LOW_BATT_IND_KEY "low_batt_ind"
 #define NVS_LOW_BATT_THR_KEY "low_batt_thr"
+#define NVS_SYNC_ADDRESS_KEY "sync_addr"  // draw the web address QR when BOOT wakes the frame
 #define NVS_LAST_CRASH_KEY "last_crash"
 
 // Home Assistant

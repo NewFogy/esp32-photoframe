@@ -1428,6 +1428,7 @@ static esp_err_t config_handler(httpd_req_t *req)
                               config_manager_get_low_battery_indicator());
         cJSON_AddNumberToObject(root, "low_battery_threshold",
                                 config_manager_get_low_battery_threshold());
+        cJSON_AddBoolToObject(root, "sync_show_address", config_manager_get_sync_show_address());
 
         char *json_str = cJSON_Print(root);
         httpd_resp_set_type(req, "application/json");

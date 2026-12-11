@@ -744,4 +744,19 @@ TEST_F(ConfigManagerTest, SettersKeepWorkingWhenNvsIsUnavailable)
     EXPECT_EQ(StoredStr(NVS_DEVICE_NAME_KEY), "<missing>");
 }
 
+TEST_F(ConfigManagerTest, SyncAddressScreenDefaultsOnAndIsRemembered)
+{
+    Init();
+    EXPECT_TRUE(config_manager_get_sync_show_address());
+
+    config_manager_set_sync_show_address(false);
+    EXPECT_FALSE(config_manager_get_sync_show_address());
+    Init();
+    EXPECT_FALSE(config_manager_get_sync_show_address());
+
+    config_manager_set_sync_show_address(true);
+    Init();
+    EXPECT_TRUE(config_manager_get_sync_show_address());
+}
+
 }  // namespace

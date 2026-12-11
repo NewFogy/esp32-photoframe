@@ -572,6 +572,18 @@ TEST_F(ConfigApplyTest, RemainingStringAndBoolSettings)
     EXPECT_TRUE(config_manager_get_auto_update());
 }
 
+TEST_F(ConfigApplyTest, SyncAddressScreenCanBeSwitchedOffAndOn)
+{
+    EXPECT_TRUE(config_manager_get_sync_show_address());
+    EXPECT_EQ(Apply(R"({"sync_show_address":false})"), ESP_OK);
+    EXPECT_FALSE(config_manager_get_sync_show_address());
+    // Not a boolean: ignored
+    EXPECT_EQ(Apply(R"({"sync_show_address":"yes"})"), ESP_OK);
+    EXPECT_FALSE(config_manager_get_sync_show_address());
+    EXPECT_EQ(Apply(R"({"sync_show_address":true})"), ESP_OK);
+    EXPECT_TRUE(config_manager_get_sync_show_address());
+}
+
 TEST_F(ConfigApplyTest, BatteryThresholdOutOfRangeIsRejected)
 {
     for (int pct : {LOW_BATTERY_THRESHOLD_MIN - 1, LOW_BATTERY_THRESHOLD_MAX + 1}) {

@@ -159,6 +159,10 @@ bool config_manager_get_deep_sleep_enabled(void);
 
 void config_manager_set_low_battery_indicator(bool enabled);
 bool config_manager_get_low_battery_indicator(void);
+// Whether waking the frame with the BOOT button draws a QR code with its web
+// address on the panel (it costs a panel refresh and the wait that follows)
+void config_manager_set_sync_show_address(bool enabled);
+bool config_manager_get_sync_show_address(void);
 void config_manager_set_low_battery_threshold(int percent);
 int config_manager_get_low_battery_threshold(void);
 

@@ -292,6 +292,7 @@ export function createMockFrame({ profile = "e1002" } = {}) {
       "deep_sleep_enabled",
       "debug_log_enabled",
       "low_battery_indicator",
+      "sync_show_address",
     ]) {
       if (bool(key)) c[key] = json[key];
     }

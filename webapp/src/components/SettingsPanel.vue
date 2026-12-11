@@ -994,6 +994,15 @@ async function performFactoryReset() {
             <v-divider class="my-4" />
 
             <v-switch
+              v-model="settingsStore.deviceSettings.syncShowAddress"
+              label="Show the frame's address on the screen when the wake button is pressed"
+              color="primary"
+              hint="A QR code with the web address, so the page can be opened by scanning it. It costs one screen refresh, and the picture then stays for at least 3 minutes. Off: the screen is left alone and you open the address yourself."
+              persistent-hint
+              class="mb-4"
+            />
+
+            <v-switch
               v-model="settingsStore.deviceSettings.lowBatteryIndicator"
               label="Show a low battery badge on the picture"
               color="primary"

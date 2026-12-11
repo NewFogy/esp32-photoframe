@@ -217,6 +217,7 @@ export function defaultConfig() {
     debug_log_enabled: false,
     low_battery_indicator: true,
     low_battery_threshold: 10,
+    sync_show_address: true,
   };
 }
 

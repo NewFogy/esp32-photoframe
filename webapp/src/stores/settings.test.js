@@ -36,6 +36,7 @@ const CONFIG = {
   debug_log_enabled: false,
   low_battery_indicator: true,
   low_battery_threshold: 10,
+  sync_show_address: true,
 };
 
 // float32 as the frame stores it
@@ -104,6 +105,7 @@ describe("loadDeviceSettings", () => {
       deepSleepEnabled: true,
       lowBatteryIndicator: true,
       lowBatteryThreshold: 10,
+      syncShowAddress: true,
       rotationMode: "storage",
       timezone: "UTC0",
       ipMode: "dhcp",
@@ -154,6 +156,21 @@ describe("saveDeviceSettings", () => {
 
     // saved values are the new baseline
     expect((await store.saveDeviceSettings()).message).toBe("No changes to save");
+  });
+
+  it("sends the address-screen switch when it is turned off", async () => {
+    const { store, fetch } = await loadedStore({ "PATCH /api/config": { status: "success" } });
+    expect(store.deviceSettings.syncShowAddress).toBe(true);
+    store.deviceSettings.syncShowAddress = false;
+    await store.saveDeviceSettings();
+    expect(fetch.calls[0].body).toEqual({ sync_show_address: false });
+  });
+
+  it("reads an older firmware's missing address-screen setting as on", async () => {
+    const config = { ...CONFIG };
+    delete config.sync_show_address;
+    const { store } = await loadedStore({ "GET /api/config": config });
+    expect(store.deviceSettings.syncShowAddress).toBe(true);
   });
 
   it("applies a saved orientation to the preview only once saved", async () => {

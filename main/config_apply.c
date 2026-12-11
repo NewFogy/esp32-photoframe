@@ -497,6 +497,12 @@ esp_err_t apply_config_from_json(cJSON *root, bool from_remote)
         power_manager_set_deep_sleep_enabled(cJSON_IsTrue(item));
     }
 
+    // Address screen when BOOT wakes the frame for a sync
+    item = cJSON_GetObjectItem(root, "sync_show_address");
+    if (item && cJSON_IsBool(item)) {
+        config_manager_set_sync_show_address(cJSON_IsTrue(item));
+    }
+
     // Low battery badge
     item = cJSON_GetObjectItem(root, "low_battery_indicator");
     if (item && cJSON_IsBool(item)) {

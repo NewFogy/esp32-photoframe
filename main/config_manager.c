@@ -73,6 +73,7 @@ static char google_api_key[AI_API_KEY_MAX_LEN] = {0};
 static bool deep_sleep_enabled = true;     // Enabled by default
 static bool low_battery_indicator = true;  // Badge on the picture when the battery is low
 static int low_battery_threshold = LOW_BATTERY_THRESHOLD_DEFAULT;
+static bool sync_show_address = true;  // QR code with the web address when BOOT wakes the frame
 
 // Debugging
 static bool debug_log_enabled = false;
@@ -423,6 +424,12 @@ esp_err_t config_manager_init(void)
         }
         ESP_LOGI(TAG, "Low battery badge: %s, threshold %d%%", low_battery_indicator ? "on" : "off",
                  low_battery_threshold);
+
+        // Address screen for a sync
+        uint8_t sync_addr_val = 1;
+        if (nvs_get_u8(nvs_handle, NVS_SYNC_ADDRESS_KEY, &sync_addr_val) == ESP_OK) {
+            sync_show_address = (sync_addr_val != 0);
+        }
 
         // Debugging
         uint8_t debug_log_val = 0;
@@ -1273,6 +1280,23 @@ void config_manager_set_low_battery_indicator(bool enabled)
 bool config_manager_get_low_battery_indicator(void)
 {
     return low_battery_indicator;
+}
+
+void config_manager_set_sync_show_address(bool enabled)
+{
+    sync_show_address = enabled;
+
+    nvs_handle_t nvs_handle;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs_handle) == ESP_OK) {
+        nvs_set_u8(nvs_handle, NVS_SYNC_ADDRESS_KEY, enabled ? 1 : 0);
+        nvs_commit(nvs_handle);
+        nvs_close(nvs_handle);
+    }
+}
+
+bool config_manager_get_sync_show_address(void)
+{
+    return sync_show_address;
 }
 
 void config_manager_set_low_battery_threshold(int percent)
