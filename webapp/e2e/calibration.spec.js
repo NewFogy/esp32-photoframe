@@ -1,4 +1,4 @@
-import { expect, expectShown, openApp, openSettingsTab, test } from "./support/fixtures.js";
+import { expect, expectShown, openSettings, openSettingsTab, test } from "./support/fixtures.js";
 
 const CALIBRATION_PHOTO = new URL("./fixtures/calibration-photo.png", import.meta.url).pathname;
 const PHOTO = new URL("./fixtures/photo.jpg", import.meta.url).pathname;
@@ -17,7 +17,7 @@ test.describe("settings: Palette (colour panel)", () => {
   test("shows the frame's measured palette", async ({ page, frame }) => {
     const palette = await frame.get("/api/settings/palette");
     test.skip(!palette.red, "a grayscale frame has no colour palette");
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     for (const name of ["black", "white", "yellow", "red", "blue", "green"]) {
       await expect(swatch(page, name).getByLabel("R")).toHaveValue(String(palette[name].r));
@@ -25,7 +25,7 @@ test.describe("settings: Palette (colour panel)", () => {
   });
 
   test("saves an edited colour and resets to the defaults @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     await swatch(page, "red").getByLabel("R").fill("150");
     await page.getByRole("button", { name: "Save Palette" }).click();
@@ -40,7 +40,7 @@ test.describe("settings: Palette (colour panel)", () => {
   });
 
   test("measures the palette from a photo of the pattern @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     await page.getByRole("button", { name: "Start Calibration" }).click();
     await page.getByRole("button", { name: "Display Calibration Pattern" }).click();
@@ -66,7 +66,7 @@ test.describe("settings: Palette (colour panel)", () => {
   });
 
   test("rejects a photo whose colours are not the pattern @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     await page.getByRole("button", { name: "Start Calibration" }).click();
     await page.getByRole("button", { name: "Skip (Already Displayed)" }).click();
@@ -79,7 +79,7 @@ test.describe("settings: Palette (colour panel)", () => {
   });
 
   test("cancelling restores the palette it started from @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     await page.getByRole("button", { name: "Start Calibration" }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -90,7 +90,7 @@ test.describe("settings: Palette (colour panel)", () => {
 
   test("says so when the pattern cannot be shown @mock", async ({ page, mock }) => {
     await mock.patch({ calibrationFails: true });
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Palette");
     await page.getByRole("button", { name: "Start Calibration" }).click();
     await page.getByRole("button", { name: "Display Calibration Pattern" }).click();
@@ -106,7 +106,7 @@ for (const { profile, levels } of [
     test.use({ profile });
 
     test("edits and saves the luminance calibration", async ({ page, mock }) => {
-      await openApp(page);
+      await openSettings(page);
       await openSettingsTab(page, "Grayscale");
       await expect(page.getByText(`all ${levels} raw gray levels`)).toBeVisible();
       // float32 noise from the frame is rounded away for display
@@ -126,7 +126,7 @@ for (const { profile, levels } of [
     });
 
     test("shows the step wedge on the panel", async ({ page, mock }) => {
-      await openApp(page);
+      await openSettings(page);
       await openSettingsTab(page, "Grayscale");
       await page.getByRole("button", { name: "Show Step Wedge" }).click();
       await expectShown(page, "Step wedge displayed on the panel");

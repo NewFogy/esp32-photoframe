@@ -1,4 +1,4 @@
-import { expect, nextConfigPatch, openApp, test } from "./support/fixtures.js";
+import { expect, nextConfigPatch, openSettings, test } from "./support/fixtures.js";
 
 const otaCard = (page) => page.locator(".v-card", { hasText: "Firmware Update (OTA)" });
 const version = (card, label) =>
@@ -7,13 +7,13 @@ const version = (card, label) =>
 test.describe("firmware update card", () => {
   test("shows the firmware the frame runs", async ({ page, frame }) => {
     const status = await frame.get("/api/ota/status");
-    await openApp(page);
+    await openSettings(page);
     await expect(version(otaCard(page), "Current Version")).toHaveText(status.current_version);
     await expect(version(otaCard(page), "Latest Version")).toHaveText(status.latest_version || "-");
   });
 
   test("a check that finds nothing says so and offers no install @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     const card = otaCard(page);
     await card.getByRole("button", { name: "Check" }).click();
 
@@ -28,7 +28,7 @@ test.describe("firmware update card", () => {
     mock,
   }) => {
     await mock.patch({ ota: { release: "2.22.0" } });
-    await openApp(page);
+    await openSettings(page);
     const card = otaCard(page);
     await card.getByRole("button", { name: "Check" }).click();
     await expect(card.getByText("Update available: 2.22.0")).toBeVisible();
@@ -45,20 +45,20 @@ test.describe("firmware update card", () => {
 
   test("shows the reason of a failed update @mock", async ({ page, mock }) => {
     await mock.patch({ ota: { state: "error", error_message: "Download failed: HTTP 404" } });
-    await openApp(page);
+    await openSettings(page);
     await expect(otaCard(page).getByText("Download failed: HTTP 404")).toBeVisible();
   });
 
   test("explains a release the frame went back from @mock", async ({ page, mock }) => {
     await mock.patch({ ota: { rolled_back_version: "2.22.0" } });
-    await openApp(page);
+    await openSettings(page);
     await expect(otaCard(page)).toContainText(
       "Firmware 2.22.0 didn't start properly, so the frame went back to 2.21.0"
     );
   });
 
   test("auto update is saved as soon as it is switched @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     const toggle = page.getByLabel("Update firmware automatically");
     await expect(toggle).not.toBeChecked();
     await toggle.check();
@@ -70,7 +70,7 @@ test.describe("firmware update card", () => {
   });
 
   test("auto update flips back when the frame refuses it @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.route("**/api/config", (route) =>
       route.request().method() === "PATCH" ? route.fulfill({ status: 500 }) : route.fallback()
     );
@@ -89,7 +89,7 @@ test.describe("firmware update card", () => {
     test.use({ framePatch: { config: { auto_update: true } } });
 
     test("shows the switch on", async ({ page }) => {
-      await openApp(page);
+      await openSettings(page);
       await expect(page.getByLabel("Update firmware automatically")).toBeChecked();
     });
   });

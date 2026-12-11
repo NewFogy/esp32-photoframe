@@ -1,7 +1,7 @@
 import {
   expect,
   nextConfigPatch,
-  openApp,
+  openSettings,
   openSettingsTab,
   saveSettings,
   selectOption,
@@ -13,7 +13,7 @@ const thresholdSlider = (page) => page.getByRole("slider", { name: "Low battery 
 
 test.describe("settings: Auto Rotate", () => {
   test("loading the frame's schedule does not count as an edit", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await expect(page.getByText("Schedule 1", { exact: true })).toBeVisible();
     await expect(page.getByText("Upcoming rotations")).toBeVisible();
@@ -24,7 +24,7 @@ test.describe("settings: Auto Rotate", () => {
   });
 
   test("saves a hand-written cron rule @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await page.getByRole("button", { name: "Advanced (cron)" }).click();
     await page.getByLabel("Cron expression").fill("*/30 8-22 1-5");
@@ -36,7 +36,7 @@ test.describe("settings: Auto Rotate", () => {
   });
 
   test("an invalid cron rule blocks saving @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await page.getByRole("button", { name: "Advanced (cron)" }).click();
     await page.getByLabel("Cron expression").fill("61 * *");
@@ -46,7 +46,7 @@ test.describe("settings: Auto Rotate", () => {
   });
 
   test("a second schedule adds a rule @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await page.getByRole("button", { name: "Add another schedule" }).click();
     await expect(page.getByText("Schedule 2")).toBeVisible();
@@ -56,7 +56,7 @@ test.describe("settings: Auto Rotate", () => {
   });
 
   test("turning it off saves auto_rotate false @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await page.getByLabel("Enable Auto-Rotate").uncheck();
     await expect(page.getByRole("combobox", { name: "Rotation Mode" })).toBeDisabled();
@@ -66,7 +66,7 @@ test.describe("settings: Auto Rotate", () => {
   });
 
   test("URL mode stores the URL and its request headers @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await selectOption(page, "Rotation Mode", "URL - Fetch image from URL");
     await page.getByLabel("Image URL").fill("http://server.lan:9607/image/immich");
@@ -93,7 +93,7 @@ test.describe("settings: Auto Rotate", () => {
     page,
     mock,
   }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await selectOption(page, "Rotation Mode", "URL - Fetch image from URL");
     await page.getByLabel("Image URL").fill("https://self-signed.lan/photo");
@@ -104,7 +104,7 @@ test.describe("settings: Auto Rotate", () => {
 
     // The pin shows after the next load
     await mock.patch({ config: { last_fetch_error: "Server certificate not trusted" } });
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await expect(page.getByText("Certificate Pinned")).toBeVisible();
     await expect(page.getByText("Last fetch error: Server certificate not trusted")).toBeVisible();
@@ -119,7 +119,7 @@ test.describe("settings: Auto Rotate", () => {
     page,
     mock,
   }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     await selectOption(page, "Rotation Mode", "URL - Fetch image from URL");
     await page.getByLabel("Image URL").fill("https://unreachable.example/photo");
@@ -138,7 +138,7 @@ test.describe("settings: Auto Rotate without storage @mock", () => {
   test.use({ profile: "photopainter-nosd" });
 
   test("only offers URL rotation", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
     const field = page.getByRole("combobox", { name: "Rotation Mode" });
     await field.focus();
@@ -150,7 +150,7 @@ test.describe("settings: Auto Rotate without storage @mock", () => {
 test.describe("settings: Power", () => {
   test("the low battery threshold round-trips", async ({ page, frame }) => {
     const before = await frame.config();
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Power");
     const slider = thresholdSlider(page);
     await expect(slider).toHaveAttribute("aria-valuenow", String(before.low_battery_threshold));
@@ -171,7 +171,7 @@ test.describe("settings: Power", () => {
   });
 
   test("turning deep sleep off warns about power and saves @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Power");
     await page.getByLabel("Enable Deep Sleep").uncheck();
     await expect(page.getByText("Power Consumption Notice")).toBeVisible();
@@ -190,7 +190,7 @@ test.describe("settings: Power", () => {
 test.describe("settings: Home Assistant", () => {
   test("the Home Assistant URL round-trips", async ({ page, frame }) => {
     const before = await frame.config();
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Home Assistant");
     const field = page.getByLabel("Home Assistant URL");
     await expect(field).toHaveValue(before.ha_url);

@@ -19,6 +19,17 @@ For anyone using the frame. No tools needed, just a phone.
 If you turned the code off in the settings, the screen stays as it was.
 Open the address by typing it, as above.
 
+## Settings
+
+The first page is only for photos. The frame's settings (how often the
+picture changes, Wi-Fi, the time zone, updates) are on their own page: tap the
+small **Settings** link at the very bottom. You will rarely need it after the
+first setup. A new frame asks once, at the top of the photo page, whether to
+use your phone's time zone: tap **Yes, set it**.
+
+To change how one photo looks (its style, brightness, colours), open it on the
+photo page and use **Photo style and adjustments** under the preview.
+
 ## Albums: "On display" and "Storage"
 
 Photos live in albums. A ticked album is **On display**: the frame rotates

@@ -1,4 +1,4 @@
-import { expect, openApp, selectOption, test } from "./support/fixtures.js";
+import { expect, openApp, selectOption, test, uploadCard } from "./support/fixtures.js";
 
 // The sync session the BOOT button starts. The mock frame answers 404 until a
 // test turns it on, like firmware from before sync.
@@ -29,7 +29,7 @@ async function openWithSync(page, mock, sync = {}) {
 test.describe("sync mode @mock", () => {
   test("a frame without sync shows no banner", async ({ page, mock }) => {
     await openApp(page);
-    await expect(page.getByText("Upload Image")).toBeVisible();
+    await expect(uploadCard(page)).toBeVisible();
     // The page has asked the frame, and been told there is no sync, before
     // there is anything to say about a missing banner
     await expect
@@ -175,9 +175,10 @@ test.describe("sync mode on a phone @mock", () => {
     expect(controls.length).toBeGreaterThan(2);
     expect(controls.filter((c) => c.small)).toEqual([]);
 
-    // The first thing on the page is the sync and the upload, not the settings
-    await expect(page.getByText("Upload Image")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Settings and firmware" })).toBeVisible();
+    // The first page is the sync and the upload; the settings are a quiet link in the footer
+    await expect(uploadCard(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings and firmware" })).toHaveCount(0);
+    await expect(page.locator("footer").getByRole("link", { name: "Settings" })).toBeVisible();
   });
 
   test("asks to tap, not to click", async ({ page, mock }) => {

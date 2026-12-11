@@ -3,6 +3,7 @@ import {
   expect,
   nextConfigPatch,
   openApp,
+  openSettings,
   openSettingsTab,
   saveSettings,
   selectOption,
@@ -19,7 +20,7 @@ const presetButton = (page, title) =>
 test.describe("settings: Processing", () => {
   test("a preset is saved to the frame and survives the round trip", async ({ page, frame }) => {
     const before = await frame.get("/api/settings/processing");
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Processing");
 
     const [title, expected] =
@@ -35,7 +36,7 @@ test.describe("settings: Processing", () => {
         else expect(after[key], key).toBe(value);
       }
       // Read back after a reload (float32 on the frame), it is still that preset
-      await openApp(page);
+      await openSettings(page);
       await openSettingsTab(page, "Processing");
       await expect(presetButton(page, title)).toHaveClass(/v-btn--active/);
     } finally {
@@ -44,7 +45,7 @@ test.describe("settings: Processing", () => {
   });
 
   test("moving a slider makes the settings Custom @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Processing");
     await expect(presetButton(page, "Balanced (Default)")).toHaveClass(/v-btn--active/);
 
@@ -61,7 +62,7 @@ test.describe("settings: Processing", () => {
     page,
     mock,
   }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Processing");
     await expect(page.getByText("S-Curve Parameters")).toHaveCount(0);
     await selectOption(page, "Tone Mapping", "S-Curve");
@@ -80,7 +81,7 @@ test.describe("settings: Processing on a grayscale frame @mock", () => {
   test.use({ profile: "e1003" });
 
   test("hides saturation", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Processing");
     await expect(page.locator(".v-slider", { hasText: "Exposure" })).toBeVisible();
     await expect(page.locator(".v-slider", { hasText: "Saturation" })).toHaveCount(0);
@@ -89,7 +90,7 @@ test.describe("settings: Processing on a grayscale frame @mock", () => {
   // A frame that never saved processing settings reports the grayscale
   // preset as its defaults (processing_settings_get_defaults)
   test("a fresh frame starts on the Grayscale preset", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Processing");
     await expect(presetButton(page, "Grayscale")).toHaveClass(/v-btn--active/);
   });
@@ -98,7 +99,7 @@ test.describe("settings: Processing on a grayscale frame @mock", () => {
 test.describe("settings: AI Generation", () => {
   test("API keys round-trip", async ({ page, frame }) => {
     const before = await frame.config();
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "AI Generation");
     await expect(page.getByLabel("OpenAI API Key")).toHaveValue(before.openai_api_key);
 
@@ -122,14 +123,12 @@ test.describe("settings: AI Generation", () => {
 });
 
 test.describe("generating a picture with AI @mock", () => {
-  test("without a key it sends the user to the AI tab", async ({ page }) => {
+  test("without a key there is no AI button, so nobody is sent to the settings for it", async ({
+    page,
+  }) => {
     await openApp(page);
-    await page.getByRole("button", { name: "Generate with AI" }).click();
-    await expect(page.getByText("Please configure an API Key")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "AI Generation" })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
+    await expect(page.getByText("Click or drag image to upload")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Generate with AI" })).toHaveCount(0);
   });
 
   test.describe("with an OpenAI key", () => {

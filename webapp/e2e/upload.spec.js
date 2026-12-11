@@ -1,12 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import {
-  expect,
-  expectShown,
-  openApp,
-  openSettingsTab,
-  selectOption,
-  test,
-} from "./support/fixtures.js";
+import { expect, expectShown, openApp, selectOption, test } from "./support/fixtures.js";
 
 const PHOTO = new URL("./fixtures/photo.jpg", import.meta.url).pathname;
 
@@ -47,11 +40,8 @@ test.describe("upload to an album @mock", () => {
     mock,
   }) => {
     await choosePhoto(page);
-    // Choosing a photo opens the processing controls
-    await expect(page.getByRole("tab", { name: "Processing" })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
+    // Choosing a photo opens the editor, with its style and adjustments beside it
+    await expect(page.getByText("Photo style and adjustments")).toBeVisible();
 
     await page.getByRole("button", { name: "Upload", exact: true }).click();
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
@@ -68,16 +58,13 @@ test.describe("upload to an album @mock", () => {
     expect(new Set(pixels).has(3)).toBe(true);
     expect(new Set(pixels).has(6)).toBe(true);
 
-    // The gallery shows it, and the settings go back to General
+    // The gallery shows it, and the editor is gone
     await expect(page.getByAltText(image.filename)).toBeVisible();
     const thumb = await page.request.get(
       `/api/image?filepath=${encodeURIComponent(`Default/${image.thumbnail.filename}`)}`
     );
     expect([...(await thumb.body()).subarray(0, 2)]).toEqual([0xff, 0xd8]);
-    await expect(page.getByRole("tab", { name: "General" })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
+    await expect(page.getByText("Photo style and adjustments")).toHaveCount(0);
   });
 
   test("uploads into the album picked on the card", async ({ page, mock }) => {
@@ -159,8 +146,8 @@ test.describe("upload to an album @mock", () => {
     await choosePhoto(page);
     await page.getByTitle("Wide edit — controls beside the preview").click();
     await expect(page.locator(".edit-controls")).toContainText("Processing Preset");
-    await openSettingsTab(page, "Processing");
-    await expect(page.getByText("Processing controls are shown next to the preview")).toBeVisible();
+    // Beside the preview, not also folded under it
+    await expect(page.getByText("Photo style and adjustments")).toHaveCount(0);
 
     // remembered by this browser
     await page.reload();

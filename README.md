@@ -60,7 +60,7 @@ The frame only joins 2.4 GHz networks. [WiFi Setup](docs/WIFI_SETUP.md) has the 
 
 ### 3. Open the web interface
 
-Go to `http://photoframe.local` (or the frame's IP address) to upload photos and change settings. The frame is reachable while it is awake; press its wake button if it is sleeping.
+Go to `http://photoframe.local` (or the frame's IP address) to add photos. The settings and the firmware update are on a page of their own, `http://photoframe.local/settings`, with a small **Settings** link in the footer, so they are out of the way once the frame is set up. A new frame asks once whether to take its time zone from your phone. The frame is reachable while it is awake; press its wake button if it is sleeping.
 
 **Device password (optional):** off by default. Turn it on under **Settings > General > Advanced** to require a password for the web interface and the API. The image server, the Home Assistant integration and the app then need the same password. It keeps casual visitors on a shared network out; it is not strong protection, since it travels over plain HTTP. See [API.md → Authentication](docs/API.md#authentication), which also explains how to clear a forgotten password.
 

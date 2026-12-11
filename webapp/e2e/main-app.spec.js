@@ -1,4 +1,4 @@
-import { expect, openApp, test } from "./support/fixtures.js";
+import { expect, openApp, openSettings, test, uploadCard } from "./support/fixtures.js";
 
 test.describe("main app", () => {
   test("loads the frame's state into every card", async ({ page, frame }) => {
@@ -6,11 +6,35 @@ test.describe("main app", () => {
     await openApp(page);
 
     await expect(page.locator("footer")).toContainText(`${info.project_name} ${info.version}`);
+    const hasStorage = info.sdcard_inserted || info.has_flash_storage;
+    await expect(page.getByText("Albums & Gallery")).toBeVisible({ visible: hasStorage });
+  });
+
+  test("the photos page has no settings, only a small link to them in the footer", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await expect(page.getByRole("tab", { name: "General" })).toHaveCount(0);
+    await expect(page.getByText("Firmware Update (OTA)")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save Settings" })).toHaveCount(0);
+
+    await page.locator("footer").getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
     await expect(page.getByText("Firmware Update (OTA)")).toBeVisible();
     // The OTA card replaces its placeholder with the running version
     await expect(page.getByText("Loading...", { exact: true })).toHaveCount(0);
-    const hasStorage = info.sdcard_inserted || info.has_flash_storage;
-    await expect(page.getByText("Albums & Gallery")).toBeVisible({ visible: hasStorage });
+    await expect(uploadCard(page)).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Back to photos" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(uploadCard(page)).toBeVisible();
+  });
+
+  test("the settings page can be opened by its address and reloaded @mock", async ({ page }) => {
+    await openSettings(page);
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
   });
 
   test("names the tab and header after the device @mock", async ({ page, frame }) => {
@@ -124,5 +148,44 @@ test.describe("board with flash storage @mock", () => {
     await expect(page.getByText("SD Card Not Detected")).toHaveCount(0);
     await expect(page.getByText("512.0 MB / 4096.0 MB")).toBeVisible();
     await expect(page.getByText("13%", { exact: true })).toBeVisible();
+  });
+});
+
+test.describe("a new frame's time zone @mock", () => {
+  test.use({ timezoneId: "Asia/Tokyo" });
+
+  test("is asked for once, set with one tap from the phone, and not asked again", async ({
+    page,
+    frame,
+  }) => {
+    await openApp(page);
+    const card = page.getByRole("region", { name: "Set the frame's time zone" });
+    await expect(card).toContainText("Is the frame in Asia/Tokyo?");
+
+    await card.getByRole("button", { name: "Yes, set it" }).click();
+    await expect(card).toHaveCount(0);
+    expect((await frame.config()).timezone).toBe("JST-9");
+
+    await page.reload();
+    await expect(uploadCard(page)).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("No thanks leaves the frame alone and is remembered", async ({ page, frame }) => {
+    await openApp(page);
+    const card = page.getByRole("region", { name: "Set the frame's time zone" });
+    await card.getByRole("button", { name: "No thanks" }).click();
+    await expect(card).toHaveCount(0);
+    expect((await frame.config()).timezone).toBe("UTC0");
+
+    await page.reload();
+    await expect(uploadCard(page)).toBeVisible();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("is not asked of a frame that already has a zone", async ({ page, frame }) => {
+    await frame.patchConfig({ timezone: "CET-1CEST,M3.5.0,M10.5.0/3" });
+    await openApp(page);
+    await expect(page.getByRole("region", { name: "Set the frame's time zone" })).toHaveCount(0);
   });
 });

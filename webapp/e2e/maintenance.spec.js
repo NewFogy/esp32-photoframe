@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import {
   expect,
   expectShown,
-  openApp,
+  openSettings,
   openSettingsTab,
   saveSettings,
   test,
@@ -31,7 +31,7 @@ async function confirmImport(page) {
 test.describe("settings: Maintenance", () => {
   test("exports the config with what the panel is", async ({ page, frame }) => {
     const [config, info] = await Promise.all([frame.config(), frame.get("/api/system-info")]);
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export Config" }).click();
@@ -58,7 +58,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("imports a config export, one section after another @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await importFile(page, {
       config: { device_name: "Imported", rotate_cron: ["0 8 *"] },
@@ -95,7 +95,7 @@ test.describe("settings: Maintenance", () => {
   ];
   for (const { name, content, message } of notExports) {
     test(`refuses ${name} @mock`, async ({ page, mock }) => {
-      await openApp(page);
+      await openSettings(page);
       await openSettingsTab(page, "Maintenance");
       await importFile(page, content);
       await expect(page.getByText(message)).toBeVisible();
@@ -105,7 +105,7 @@ test.describe("settings: Maintenance", () => {
   }
 
   test("shows the frame's reason when it refuses the import @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await importFile(page, { config: { rotate_cron: ["99 * *"] } });
     await confirmImport(page);
@@ -115,7 +115,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("names the settings the frame did not take @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     // wrong type: the frame skips it and still answers success
     await importFile(page, { config: { auto_rotate: "yes", ha_url: "http://ha.lan" } });
@@ -126,7 +126,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("warns that a password is never part of an export @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await importFile(page, { config: { http_auth_enabled: true } });
     await confirmImport(page);
@@ -134,7 +134,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("downloads and clears the debug log @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download Logs" }).click();
@@ -151,7 +151,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("saves the debug logging switch @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await page.getByLabel("Save console logs to storage").check();
     await expect(page.getByText("Serial console output is mirrored")).toBeVisible();
@@ -160,7 +160,7 @@ test.describe("settings: Maintenance", () => {
   });
 
   test("factory reset asks first, then resets the frame @destructive", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await page.getByRole("button", { name: "Factory Reset Device" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
@@ -191,7 +191,7 @@ test.describe("settings: Maintenance, last crash @mock", () => {
 
   test("shows the crash and copies its one-line report", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
 
     await expect(page.getByText("Unknown (the frame's clock was not set)")).toBeVisible();
@@ -207,7 +207,7 @@ test.describe("settings: Maintenance, last crash @mock", () => {
   });
 
   test("clearing forgets it on the frame", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openSettingsTab(page, "Maintenance");
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(page.getByText("Last Crash")).toHaveCount(0);

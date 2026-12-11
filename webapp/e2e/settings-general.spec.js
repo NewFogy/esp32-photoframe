@@ -1,7 +1,7 @@
 import {
   expect,
   nextConfigPatch,
-  openApp,
+  openSettings,
   saveSettings,
   selectOption,
   test,
@@ -13,7 +13,7 @@ const openAdvanced = (page) => page.getByRole("button", { name: "Advanced", exac
 test.describe("settings: General", () => {
   test("shows what the frame has configured", async ({ page, frame }) => {
     const config = await frame.config();
-    await openApp(page);
+    await openSettings(page);
 
     await expect(page.getByLabel("Device Name")).toHaveValue(config.device_name);
     await expect(page.getByLabel("WiFi SSID")).toHaveValue(config.wifi_ssid);
@@ -25,7 +25,7 @@ test.describe("settings: General", () => {
 
   test("sends only the changed field and the frame keeps it", async ({ page, frame }) => {
     const before = await frame.config();
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
 
     const ntp = before.ntp_server === "time.google.com" ? "pool.ntp.org" : "time.google.com";
@@ -42,14 +42,14 @@ test.describe("settings: General", () => {
   });
 
   test("saving with no edits sends nothing @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await saveButton(page).click();
     await expect(page.getByText("No changes to save")).toBeVisible();
     expect(await mock.requests({ method: "PATCH", path: "/api/config" })).toEqual([]);
   });
 
   test("renames the frame @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.getByLabel("Device Name").fill("Hallway");
     await saveSettings(page);
     await expect(page.getByText("Settings saved successfully")).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("settings: General", () => {
   });
 
   test("picks a time zone by name and stores its POSIX rule @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     const zone = page.getByRole("combobox", { name: "Time zone" });
     await zone.focus();
     await zone.press("ControlOrMeta+a");
@@ -73,7 +73,7 @@ test.describe("settings: General", () => {
   });
 
   test("a hand-written rule the frame cannot store blocks saving @mock", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.getByRole("button", { name: "Advanced: POSIX TZ rule" }).click();
     await page.getByLabel("POSIX TZ rule").fill("CET-1CEST,M3.5.0,M10.5.0/3 ☀");
     await expect(page.getByText("Time zone rule must be printable ASCII")).toBeVisible();
@@ -86,7 +86,7 @@ test.describe("settings: General", () => {
 
   test("syncs the clock from NTP and shows the frame's time @mock", async ({ page, mock }) => {
     await mock.patch({ time: { wallClock: "2031-01-02 03:04:05", timestamp: 1925089445 } });
-    await openApp(page);
+    await openSettings(page);
     await page.locator(".v-field", { hasText: "Device Time" }).getByRole("button").click();
 
     await expect(page.getByLabel("Device Time")).toHaveValue(/^2031-01-02 03:04:0\d$/);
@@ -94,7 +94,7 @@ test.describe("settings: General", () => {
   });
 
   test("sets a static address under Advanced @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
     await selectOption(page, "IP Configuration", "Static IP");
     await page.getByLabel("IP Address").fill("192.168.1.50");
@@ -114,7 +114,7 @@ test.describe("settings: General", () => {
   });
 
   test("shows the frame's reason when it refuses a value @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
     await selectOption(page, "IP Configuration", "Static IP");
     await page.getByLabel("IP Address").fill("192.168.1.300");
@@ -126,7 +126,7 @@ test.describe("settings: General", () => {
   });
 
   test("orientation and rotation are saved together @mock", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await selectOption(page, "Display Orientation", "Portrait (480×800)");
     await selectOption(page, "Display Rotation (deg)", "0°");
     const patch = nextConfigPatch(page);
@@ -146,7 +146,7 @@ test.describe("settings: device password @mock", () => {
     page,
     mock,
   }) => {
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
     await page.getByLabel("Require a password for this device's web interface").check();
     await saveButton(page).click();
@@ -156,7 +156,7 @@ test.describe("settings: device password @mock", () => {
   });
 
   test("a password over 63 bytes is refused in the browser", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
     await page.getByLabel("Require a password for this device's web interface").check();
     // 16 characters, 64 bytes of UTF-8
@@ -168,7 +168,7 @@ test.describe("settings: device password @mock", () => {
   });
 
   test("once set, the frame wants it on every request", async ({ page, mock, browser }) => {
-    await openApp(page);
+    await openSettings(page);
     await openAdvanced(page);
     await page.getByLabel("Require a password for this device's web interface").check();
     await page.getByLabel("Password", { exact: true }).fill("s3cret");
@@ -187,7 +187,7 @@ test.describe("settings: device password @mock", () => {
       httpCredentials: { username: "anyone", password: "s3cret" },
     });
     const authed = await context.newPage();
-    await openApp(authed);
+    await openSettings(authed);
     await openAdvanced(authed);
     await expect(authed.getByLabel("Password (set — leave blank to keep)")).toBeVisible();
 
@@ -201,7 +201,7 @@ test.describe("settings: device password @mock", () => {
   });
 
   test("WiFi and the password cannot change in one save", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.getByLabel("WiFi SSID").fill("OfficeNet");
     await openAdvanced(page);
     await page.getByLabel("Require a password for this device's web interface").check();
@@ -217,7 +217,7 @@ test.describe("settings: device password @mock", () => {
 
 test.describe("settings: WiFi network @mock @destructive", () => {
   test("moves to a network the frame can join", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.getByLabel("WiFi SSID").fill("OfficeNet");
     await page.getByLabel("WiFi Password").fill("office-pass");
     const patch = nextConfigPatch(page);
@@ -231,7 +231,7 @@ test.describe("settings: WiFi network @mock @destructive", () => {
   });
 
   test("reports that the frame went back to its old network", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     await page.getByLabel("WiFi SSID").fill("OfficeNet");
     await page.getByLabel("WiFi Password").fill("wrong");
     await saveButton(page).click();
@@ -251,7 +251,7 @@ test.describe("settings: the panel of the EE04 @mock", () => {
     page,
     mock,
   }) => {
-    await openApp(page);
+    await openSettings(page);
     // a color panel calibrates its inks
     await expect(page.getByRole("tab", { name: "Palette" })).toBeVisible();
     await selectOption(page, "Panel", '7.5" black and white (800x480), 24-pin');
@@ -280,7 +280,7 @@ test.describe("settings: the panel of the EE03 @mock", () => {
   test.use({ profile: "ee03" });
 
   test("offers the ES103TC1 that scans the other way (#161)", async ({ page, mock }) => {
-    await openApp(page);
+    await openSettings(page);
     const field = page.getByRole("combobox", { name: "Panel" });
     await field.focus();
     await field.press("Enter");
@@ -303,7 +303,7 @@ test.describe("settings: a board built around one panel @mock", () => {
   test.use({ profile: "e1002" });
 
   test("asks nothing about the panel", async ({ page }) => {
-    await openApp(page);
+    await openSettings(page);
     await expect(page.getByLabel("Display Orientation")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Panel" })).toHaveCount(0);
   });
