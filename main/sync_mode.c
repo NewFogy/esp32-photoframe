@@ -161,7 +161,12 @@ static void restore_panel(sync_after_t after)
     }
 
     if (after == SYNC_AFTER_ROTATE) {
-        trigger_image_rotation(ROTATION_TRIGGER_API);
+        esp_err_t rotated = trigger_image_rotation(ROTATION_TRIGGER_API);
+        if (rotated != ESP_OK) {
+            // Nothing new was drawn (a busy staging lock, a refusal, nothing on display)
+            ESP_LOGW(TAG, "The rotation after the sync did not draw (%s)",
+                     esp_err_to_name(rotated));
+        }
     }
     // A rotation can end without having drawn anything (no album is on
     // display, the server answered 304, another rotation held the staging

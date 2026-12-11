@@ -1,4 +1,11 @@
-import { expect, openApp, openSettings, test, uploadCard } from "./support/fixtures.js";
+import {
+  expect,
+  expectShown,
+  openApp,
+  openSettings,
+  test,
+  uploadCard,
+} from "./support/fixtures.js";
 
 test.describe("main app", () => {
   test("loads the frame's state into every card", async ({ page, frame }) => {
@@ -87,6 +94,14 @@ test.describe("main app", () => {
       });
   });
 
+  test("rotate says so when the panel was refreshed a moment ago @mock", async ({ page, mock }) => {
+    await mock.patch({ panelCooling: 90 });
+    await openApp(page);
+    await page.getByTitle("Rotate to next image").click();
+    await expectShown(page, "Try again in 90 seconds");
+    expect((await mock.state()).displayed).toBeNull(); // nothing was drawn
+  });
+
   test("sleep asks first and only sleeps when confirmed @mock", async ({ page, mock }) => {
     await openApp(page);
 
@@ -160,7 +175,7 @@ test.describe("a new frame's time zone @mock", () => {
   }) => {
     await openApp(page);
     const card = page.getByRole("region", { name: "Set the frame's time zone" });
-    await expect(card).toContainText("Is the frame in Asia/Tokyo?");
+    await expect(card).toContainText("Is the frame in Tokyo?");
 
     await card.getByRole("button", { name: "Yes, set it" }).click();
     await expect(card).toHaveCount(0);
@@ -168,6 +183,8 @@ test.describe("a new frame's time zone @mock", () => {
 
     await page.reload();
     await expect(uploadCard(page)).toBeVisible();
+    // The settings have been read before "not asked" means anything
+    await page.waitForLoadState("networkidle");
     await expect(card).toHaveCount(0);
   });
 
@@ -180,12 +197,15 @@ test.describe("a new frame's time zone @mock", () => {
 
     await page.reload();
     await expect(uploadCard(page)).toBeVisible();
+    // The settings have been read before "not asked" means anything
+    await page.waitForLoadState("networkidle");
     await expect(card).toHaveCount(0);
   });
 
   test("is not asked of a frame that already has a zone", async ({ page, frame }) => {
     await frame.patchConfig({ timezone: "CET-1CEST,M3.5.0,M10.5.0/3" });
     await openApp(page);
+    await page.waitForLoadState("networkidle");
     await expect(page.getByRole("region", { name: "Set the frame's time zone" })).toHaveCount(0);
   });
 });

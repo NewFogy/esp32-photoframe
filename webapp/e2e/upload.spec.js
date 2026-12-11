@@ -128,7 +128,7 @@ test.describe("upload to an album @mock", () => {
 
   test("uploads into the album picked on the card", async ({ page, mock }) => {
     await choosePhoto(page);
-    await selectOption(page, "Album", "Vacation");
+    await selectOption(page, "Album", "Vacation (Storage)");
     await page.getByRole("button", { name: "Upload", exact: true }).click();
 
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();

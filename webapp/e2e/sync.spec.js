@@ -177,12 +177,57 @@ test.describe("sync mode on a phone @mock", () => {
 
     // The first page is the sync and the upload; the settings are a quiet link in the footer
     await expect(uploadCard(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Settings and firmware" })).toHaveCount(0);
     await expect(page.locator("footer").getByRole("link", { name: "Settings" })).toBeVisible();
   });
 
   test("asks to tap, not to click", async ({ page, mock }) => {
     await openOnPhone(page, mock);
     await expect(page.getByText("Tap to choose photos")).toBeVisible();
+  });
+});
+
+test.describe("the photos page @mock", () => {
+  test("the way to the settings is closed while a photo is open, so it is not lost", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const footer = page.locator("footer");
+    await expect(footer.getByRole("link", { name: "Settings" })).toBeVisible();
+
+    await uploadInput(page).setInputFiles(PHOTO);
+    await expect(page.getByText("Processed →")).toBeVisible();
+    await expect(footer.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    await expect(footer.locator(".settings-link[aria-disabled=true]")).toBeVisible();
+
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(footer.getByRole("link", { name: "Settings" })).toBeVisible();
+  });
+
+  test("choosing an album in the box above the upload area shows that album's photos", async ({
+    page,
+    mock,
+  }) => {
+    await openApp(page);
+    await selectOption(page, "Add photos to album", "Vacation (Storage)");
+    await expect(page.locator("h3")).toHaveText("Vacation");
+    const vacation = (await mock.state()).albums.Vacation.images.length;
+    expect(vacation).toBeGreaterThan(0);
+    await expect(page.locator(".image-card")).toHaveCount(vacation);
+  });
+
+  test("the frame going quiet at the end of a sync does not cover the page with a notice", async ({
+    page,
+    mock,
+  }) => {
+    await page.clock.install();
+    await openWithSync(page, mock, { ending: true, refreshWait: 120 });
+    await page.clock.fastForward(3000);
+    await expect(banner(page).getByText("Ending sync")).toBeVisible();
+
+    await mock.patch({ asleep: true });
+    await page.clock.fastForward(31_000);
+    // The banner is still readable, and no dialog is over it
+    await expect(page.getByText("Device is asleep")).toHaveCount(0);
+    await expect(banner(page)).toBeVisible();
   });
 });

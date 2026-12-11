@@ -222,7 +222,9 @@ static void sleep_timer_task(void *arg)
             } else if (work_guard_busy()) {
                 // An upload, a download or a refresh is still running: cutting
                 // power now would leave a half-written file or a half-drawn
-                // panel. Start the countdown again.
+                // panel. Start the countdown again. (Not bounded here: a leaked
+                // work_guard_begin would keep the frame awake for ever. The bound
+                // in enter_sleep only covers a sleep that was asked for.)
                 ESP_LOGI(TAG, "Sleep timeout reached with %d operation(s) in flight; waiting",
                          work_guard_in_flight());
                 next_sleep_time = 0;

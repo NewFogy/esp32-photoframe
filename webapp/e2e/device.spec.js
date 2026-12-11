@@ -29,7 +29,7 @@ test.describe("on the real frame @device", () => {
       .first()
       .setInputFiles(new URL("./fixtures/photo.jpg", import.meta.url).pathname);
     await expect(page.getByText("Processed →")).toBeVisible();
-    await selectOption(page, "Album", album);
+    await selectOption(page, "Album", `${album} (On display)`);
     const uploaded = page.waitForResponse((r) => r.url().includes("/api/upload"));
     await page.getByRole("button", { name: "Upload", exact: true }).click();
     const res = await uploaded;
@@ -56,10 +56,20 @@ test.describe("on the real frame @device", () => {
     expect(thumb.headers()["content-type"]).toBe("image/jpeg");
 
     // and the panel shows it
-    const shown = await page.request.post("/api/display", {
+    let shown = await page.request.post("/api/display", {
       data: { filepath: `${album}/${image.filename}` },
       timeout: 60_000,
     });
+    // A frame refreshed less than 3 minutes ago (the last run, a button press) says so, and
+    // says for how long: wait that long, once
+    if (shown.status() === 429) {
+      const wait = Number(shown.headers()["retry-after"] ?? 180);
+      await new Promise((resolve) => setTimeout(resolve, (wait + 2) * 1000));
+      shown = await page.request.post("/api/display", {
+        data: { filepath: `${album}/${image.filename}` },
+        timeout: 60_000,
+      });
+    }
     expect(shown.status()).toBe(200);
     expect((await shown.json()).status).toBe("success");
   });

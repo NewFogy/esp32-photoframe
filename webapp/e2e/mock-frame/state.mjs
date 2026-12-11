@@ -310,6 +310,9 @@ export function createState(profileName = "e1002") {
     factoryResets: 0,
     sleeps: 0,
     keepAlives: 0,
+    // Seconds the panel still has to wait before it may be refreshed (docs/API.md, Refresh limit):
+    // the routes that would refresh it answer 429 with Retry-After while this is above 0
+    panelCooling: 0,
     // The sync session (BOOT button). Off: the frame answers 404, as firmware
     // from before sync does. Tests turn it on with a patch, e.g. { sync: { supported: true, active: true } }
     sync: {

@@ -66,6 +66,10 @@ jobs:
           # libpng for the host build of the image pipeline
           sudo apt-get install -y libpng-dev
 
+      # The script tests (the sync screen's text) need the QR library; without it they skip
+      - name: Install the QR library for the script tests
+        run: pip install qrcode
+
       - name: Run host tests
         run: make test
 

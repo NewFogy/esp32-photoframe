@@ -24,6 +24,16 @@ Playwright starts two servers:
 - `vite` on port 5199 with `FRAME_HOST=127.0.0.1:4810`, so the dev server's
   `/api` proxy points at the fake frame.
 
+The fake frame also answers the sync endpoints (`/api/sync`, `/api/sync/busy`,
+`/api/sync/end`: 404 until a spec patches `{ sync: { supported: true, active: true } }`, as on
+older firmware) and refuses a panel refresh with `429` and `Retry-After` while
+`panelCooling` is above 0, as the firmware does inside the 3 minute gap.
+
+The app has two pages: `openApp(page)` opens the photos page, `openSettings(page)` the
+settings page (`/settings`). Specs run in the UTC time zone (`timezoneId` in
+`playwright.config.js`); a spec that needs a phone elsewhere sets it with `test.use`.
+The viewport is Desktop Chrome's 1280x720.
+
 Each test resets the fake frame (the `mock` fixture in `support/fixtures.js`).
 Locally Playwright reuses a dev server already listening on port 5199, so
 before the first test the `mockGuard` fixture checks that a request through it

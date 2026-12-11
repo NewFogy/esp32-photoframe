@@ -381,9 +381,9 @@ Repeats the trust decision described under **TLS certificate pinning** for the c
 
 ## Image Display
 
-**Refresh limit.** The panel is refreshed at most once every 180 seconds, as its vendor requires. `POST /api/display`, `POST /api/display-image`, `POST /api/rotate` and `POST /api/calibration/display` answer `429 Too Many Requests` with a `Retry-After` header (seconds) and a plain-text message while the panel is too recent to refresh. The refusal comes at the start of the request: a body of up to 2 MB is read and dropped first, so a browser still sees the answer (a larger one is not read). A panel that was refreshed during a long upload gets the same answer once the upload is in, and the upload is dropped; the picture on the panel and its file stay as they were. Scheduled rotations and button presses that come too soon are skipped, and the frame sleeps until the panel may be refreshed.
+**Refresh limit.** The panel is refreshed at most once every 180 seconds, as its vendor requires. `POST /api/display`, `POST /api/display-image`, `POST /api/rotate` and `POST /api/calibration/display` answer `429 Too Many Requests` with a `Retry-After` header (seconds) and a plain-text message while the panel is too recent to refresh. The refusal comes at the start of the request: a body of up to 2 MB is read and dropped first, so a browser still sees the answer. A body that is larger, or that does not arrive within 15 seconds, is not read to the end: the answer is sent and the connection is closed. A panel that was refreshed during a long upload gets the same answer once the upload is in, and the upload is dropped; the picture on the panel and its file stay as they were. Scheduled rotations and button presses that come too soon are skipped, and the frame sleeps until the panel may be refreshed.
 
-**One picture at a time.** A rotation and a direct display upload share the staging files, so `POST /api/rotate` and `POST /api/display-image` answer `409 Conflict` while another rotation or upload is running. Sleep, including auto-sleep and `POST /api/sleep`, waits (up to 150 seconds) for uploads, downloads and panel refreshes in flight instead of cutting power mid-way.
+**One picture at a time.** A rotation and a direct display upload share the staging files, so `POST /api/rotate` and `POST /api/display-image` answer `409 Conflict` while another rotation or upload is running. Sleep, including auto-sleep and `POST /api/sleep`, waits (up to 6 minutes: the end of a sync waits out the 3 minute gap and then draws) for uploads, downloads and panel refreshes in flight instead of cutting power mid-way.
 
 ### `POST /api/display`
 
@@ -472,7 +472,7 @@ Upload an image to an album.
 
 - Content-Type: `multipart/form-data`
 - Fields: `album` (text), `image` (file), `thumbnail` (file, optional)
-- Limits: the body may be at most 8 MiB (`400 Upload too large` before anything is read) and must arrive within 120 seconds (`408 Upload took too long`), however steadily it trickles in. A write that fails, such as a full SD card, answers `500 Failed to write file` and leaves no partial file behind.
+- Limits: the body may be at most 8 MiB (`400 Upload too large`; a client still sending may see the connection close before it reads the answer) and must arrive within 120 seconds (`408 Upload took too long`), however steadily it trickles in. A write that fails, such as a full SD card, answers `500 Failed to write file` and leaves no partial file behind.
 
 ### `POST /api/delete`
 
@@ -631,8 +631,9 @@ The state of the sync. (It does not keep the frame awake; `POST /api/keep_alive`
 
 - `active`: a sync is running (it was started by the BOOT button since the frame woke).
 - `ending`/`done`: the end was accepted / has finished. While ending, `refresh_in` is the seconds until the panel may change (it needs 3 minutes after the address screen). `sleeping` is set with `done` when the frame goes to sleep a few seconds later; on USB power, or with deep sleep off, it stays up and `done` clears after a few seconds.
-- `can_end` and `blocked`: whether `POST /api/sync/end` would be accepted. `blocked` is `ok`, `uploading` (a photo is being saved), `page_busy` (the page reported it is working), `ending` or `not_active`.
-- `photos_added`: photos saved to an album since the sync started.
+- `can_end` and `blocked`: whether `POST /api/sync/end` would be accepted. `blocked` is `ok`, `starting` (the address screen is still being drawn, about 25 seconds), `uploading` (a photo is being saved), `page_busy` (the page reported it is working), `ending` or `not_active`.
+- `address_shown`: the QR screen was drawn (it is not when the setting is off, there is no address yet, or the panel was refreshed less than 3 minutes before). With it, the end redraws the picture; without it, and with no photos added, the panel is left alone.
+- `photos_added`: photos saved to an album since the sync started. Once the end is accepted, `POST /api/upload` answers `409` (a photo saved then would never be shown).
 
 ### `POST /api/sync/busy`
 
@@ -875,10 +876,11 @@ missing multipart boundary, a request while the device is still initializing
 included. Image upload, delete and album operations report all their failures
 as plain text, and `/api/format-storage` is mixed (its unsupported-storage
 `400` is plain text, a failed format is JSON). The display endpoints
-(`/api/display`, `/api/display-image`) report a panel refresh already in
-progress as `503` with JSON of their own,
-`{"status":"busy","message":"Display is currently updating, please wait"}`,
-and other failures as plain text.
+(`/api/display`, `/api/display-image`) answer a panel that is being refreshed, or was refreshed
+less than 3 minutes ago, with `429` and a `Retry-After` header (see
+[Refresh limit](#image-display)); the `503` JSON
+`{"status":"busy","message":"Display is currently updating, please wait"}` is left for the
+instant between that check and the lock. Other failures are plain text.
 
 The authentication gate (see [Authentication](#authentication)) answers before
 any endpoint runs and uses a different shape:
@@ -894,7 +896,9 @@ Common HTTP status codes:
 - `400 Bad Request`: Invalid parameters
 - `401 Unauthorized`: A device password is set and the request carried no valid credential (`WWW-Authenticate: Basic realm="ESP32 PhotoFrame"`)
 - `404 Not Found`: Resource not found
-- `429 Too Many Requests`: Too many wrong passwords from this client; `Retry-After` says how many seconds to wait
+- `408 Request Timeout`: An upload or a settings body took longer than 120 seconds to arrive
+- `409 Conflict`: Another picture is being staged (`/api/rotate`, `/api/display-image`), the sync is ending and takes no more photos (`/api/upload`), or `/api/sync/end` is not possible yet
+- `429 Too Many Requests`: Too many wrong passwords from this client, or the panel was refreshed less than 3 minutes ago; `Retry-After` says how many seconds to wait
 - `500 Internal Server Error`: Server error
 - `502 Bad Gateway`: `POST /api/rotate` in URL mode could not fetch the image (the panel is left unchanged)
 - `503 Service Unavailable`: Device busy (display updating)

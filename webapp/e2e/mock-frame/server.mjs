@@ -402,6 +402,17 @@ export function createMockFrame({ profile = "e1002" } = {}) {
     return { image, thumbnail };
   }
 
+  // The firmware's refusal of a panel refresh while the panel cools (the 180 s rule)
+  function panelCools(res) {
+    if (state.panelCooling <= 0) return false;
+    res.writeHead(429, STATUS_TEXT[429], {
+      "Content-Type": "text/html",
+      "Retry-After": String(state.panelCooling),
+    });
+    res.end(`The panel was refreshed a moment ago. Try again in ${state.panelCooling} seconds.`);
+    return true;
+  }
+
   // Why POST /api/sync/end would be refused, "ok" when it would not be
   function syncBlocked() {
     const sync = state.sync;
@@ -515,6 +526,7 @@ export function createMockFrame({ profile = "e1002" } = {}) {
       res.on("finish", () => (state.asleep = true));
     },
     "POST /api/rotate": (req, res) => {
+      if (panelCools(res)) return;
       if (state.config.rotation_mode === "url") {
         if (state.urlFetchError) {
           state.config.last_fetch_error = state.urlFetchError;
@@ -639,12 +651,14 @@ export function createMockFrame({ profile = "e1002" } = {}) {
       sendJson(res, { status: "success" });
     },
     "POST /api/display": async (req, res) => {
+      if (panelCools(res)) return;
       const filepath = await filepathFrom(req);
       if (!findImage(filepath)) throw new HttpError(500, "Failed to display image");
       if (!refreshPanel(res, { source: "album", filepath })) return;
       sendJson(res, { status: "success" });
     },
     "POST /api/display-image": async (req, res) => {
+      if (panelCools(res)) return;
       const type = req.headers["content-type"] || "";
       let image;
       if (type.startsWith("multipart/")) {
