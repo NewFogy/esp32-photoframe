@@ -264,4 +264,67 @@ describe("MainApp", () => {
     await vi.advanceTimersByTimeAsync(90_000);
     expect(fetch.to("GET /api/battery")).toHaveLength(0);
   });
+
+  describe("layout", () => {
+    // Vuetify reads the screen width once and then follows resize events
+    async function setWidth(width) {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event("resize"));
+      await vi.advanceTimersByTimeAsync(500);
+    }
+
+    afterEach(async () => {
+      await setWidth(1024);
+    });
+
+    const order = (wrapper, ...selectors) =>
+      selectors
+        .map((sel) => wrapper.html().indexOf(sel))
+        .every((pos, i, all) => pos >= 0 && (i === 0 || pos > all[i - 1]));
+
+    it("puts adding photos first, then the albums, then the settings", async () => {
+      frame();
+      const wrapper = await mounted();
+      expect(order(wrapper, "image-upload-stub", "album-gallery", "settings-panel-stub")).toBe(
+        true
+      );
+    });
+
+    it("shows the settings and the firmware card on a wide screen, with no button to hide them", async () => {
+      frame();
+      await setWidth(1280);
+      const wrapper = await mounted();
+      expect(wrapper.find("settings-panel-stub").exists()).toBe(true);
+      expect(wrapper.find("ota-update-stub").exists()).toBe(true);
+      expect(wrapper.find(".settings-toggle").exists()).toBe(false);
+    });
+
+    it("keeps the settings behind a button on a phone, and opens and closes them", async () => {
+      frame();
+      await setWidth(390);
+      const wrapper = await mounted();
+      expect(wrapper.find("settings-panel-stub").exists()).toBe(false);
+      expect(wrapper.find("ota-update-stub").exists()).toBe(false);
+
+      const toggle = wrapper.find(".settings-toggle");
+      expect(toggle.text()).toBe("Settings and firmware");
+      expect(toggle.attributes("aria-expanded")).toBe("false");
+      await toggle.trigger("click");
+      expect(wrapper.find("settings-panel-stub").exists()).toBe(true);
+      expect(wrapper.find("ota-update-stub").exists()).toBe(true);
+      expect(wrapper.find(".settings-toggle").text()).toBe("Hide settings");
+      expect(wrapper.find(".settings-toggle").attributes("aria-expanded")).toBe("true");
+
+      await wrapper.find(".settings-toggle").trigger("click");
+      expect(wrapper.find("settings-panel-stub").exists()).toBe(false);
+    });
+
+    it("keeps adding photos and the albums in view on a phone", async () => {
+      frame();
+      await setWidth(390);
+      const wrapper = await mounted();
+      expect(wrapper.find("image-upload-stub").exists()).toBe(true);
+      expect(wrapper.find(".album-gallery").exists()).toBe(true);
+    });
+  });
 });

@@ -24,7 +24,7 @@ const photos = computed(() =>
   <v-alert
     v-if="sync.active || sync.done"
     class="sync-banner mb-6"
-    :type="sync.done ? 'success' : 'info'"
+    :color="sync.done ? 'success' : 'primary'"
     variant="tonal"
     icon="mdi-sync"
     role="region"

@@ -96,12 +96,13 @@ function getThumbnailUrl(image) {
 
     <v-card-text>
       <!-- Album List -->
-      <div class="d-flex align-center mb-2">
-        <span class="text-body-2 text-grey">
+      <!-- The note and the button share a row on a wide screen; on a phone the
+           button goes under the note instead of squeezing it -->
+      <div class="d-flex align-center flex-wrap mb-2" style="gap: 8px 16px">
+        <span class="text-body-2 text-medium-emphasis" style="flex: 1 1 260px">
           Tick an album to put it on display: its photos rotate on the frame. The others stay in
           storage. Click an album's name to see its photos.
         </span>
-        <v-spacer />
         <v-btn color="primary" size="small" @click="newAlbumDialog = true">
           <v-icon icon="mdi-plus" start />
           New Album
@@ -129,7 +130,7 @@ function getThumbnailUrl(image) {
           </span>
           <span
             class="album-status text-caption ml-1"
-            :class="album.enabled ? 'text-success' : 'text-grey'"
+            :class="album.enabled ? 'text-success' : 'text-medium-emphasis'"
             >{{ album.enabled ? "On display" : "Storage" }}</span
           >
           <v-btn
@@ -367,12 +368,12 @@ function getThumbnailUrl(image) {
 .delete-overlay:focus-visible {
   opacity: 1;
 }
-/* Touch screens have no hover: keep the button visible, with a larger target. */
+/* Touch screens have no hover: keep the button visible, with a finger-sized target. */
 @media (hover: none) {
   .image-card .delete-overlay {
     opacity: 0.92;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 }
 .confirm-thumb {

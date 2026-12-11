@@ -1,0 +1,26 @@
+/* On a touch screen every control is at least 44 px square, the size a
+   fingertip can hit (Apple and Material both ask for 44-48). Vuetify's
+   defaults are 28-36 px, which suits a mouse. */
+@media (pointer: coarse) {
+  .v-btn:not(.v-btn--icon) {
+    min-height: 44px;
+  }
+
+  /* !important: Vuetify sizes the small and extra small icon buttons from
+     several more specific rules */
+  .v-btn.v-btn--icon {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  /* The tick box's hit area, not its drawn size */
+  .v-selection-control {
+    min-height: 44px;
+  }
+
+  .v-selection-control .v-selection-control__wrapper,
+  .v-selection-control .v-selection-control__input {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -458,8 +458,29 @@ function loadImage(file) {
   });
 }
 
-// Mouse event handlers
-function onMouseDown(event) {
+// Pointer handlers: a mouse, a finger or a pen. A pointer that is down stays
+// with the preview until it is lifted, wherever it moves. Two fingers on the
+// custom framing pinch to zoom.
+const pointers = new Map(); // pointerId -> { x, y }
+let pinchDistance = 0;
+
+function pinchMetrics() {
+  const [a, b] = [...pointers.values()];
+  return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+function onPointerDown(event) {
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (scaleMode.value === "custom" && pointers.size === 2) {
+    // A second finger: from pan to pinch
+    isPanning.value = false;
+    pinchDistance = pinchMetrics().distance;
+    return;
+  }
+  if (pointers.size > 1) return;
+
   if (scaleMode.value === "custom") {
     isPanning.value = true;
     panStartX = event.clientX;
@@ -473,7 +494,18 @@ function onMouseDown(event) {
   }
 }
 
-function onMouseMove(event) {
+function onPointerMove(event) {
+  if (pointers.has(event.pointerId)) {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
+
+  if (scaleMode.value === "custom" && pointers.size === 2 && pinchDistance > 0) {
+    const { distance, x, y } = pinchMetrics();
+    zoomBy(distance / pinchDistance, x, y, event.currentTarget);
+    pinchDistance = distance;
+    return;
+  }
+
   if (isPanning.value && scaleMode.value === "custom") {
     const scale = getPreviewScale();
     const dx = (event.clientX - panStartX) / scale;
@@ -487,7 +519,20 @@ function onMouseMove(event) {
   }
 }
 
-function onMouseUp() {
+function onPointerUp(event) {
+  pointers.delete(event.pointerId);
+  pinchDistance = 0;
+  if (pointers.size > 0) {
+    // One finger of a pinch is still down: it carries on as a pan from where it is
+    const [{ x, y }] = [...pointers.values()];
+    panStartX = x;
+    panStartY = y;
+    panStartImgX = customPanX.value;
+    panStartImgY = customPanY.value;
+    isPanning.value = scaleMode.value === "custom";
+    return;
+  }
+
   if (isPanning.value) {
     isPanning.value = false;
     if (processDebounceTimer) {
@@ -499,9 +544,9 @@ function onMouseUp() {
   isDragging.value = false;
 }
 
-function onWheel(event) {
+// Zoom by a factor around a point on the screen (the cursor, or between two fingers)
+function zoomBy(factor, clientX, clientY, element) {
   if (scaleMode.value !== "custom" || !sourceCanvas) return;
-  event.preventDefault();
 
   const { frameWidth, frameHeight } = getFrameDimensions();
   const srcW = sourceCanvas.width;
@@ -509,23 +554,27 @@ function onWheel(event) {
   const fitScale = Math.min(frameWidth / srcW, frameHeight / srcH);
   const maxZoomVal = Math.max(frameWidth / srcW, frameHeight / srcH) * 5;
 
-  const zoomFactor = event.deltaY > 0 ? 0.95 : 1.05;
-  let newZoom = customZoom.value * zoomFactor;
+  let newZoom = customZoom.value * factor;
   newZoom = Math.max(fitScale * 0.25, Math.min(maxZoomVal, newZoom));
 
-  // Zoom around mouse position
   const scale = getPreviewScale();
-  const rect = event.currentTarget.getBoundingClientRect();
-  const mouseFrameX = (event.clientX - rect.left) / scale;
-  const mouseFrameY = (event.clientY - rect.top) / scale;
+  const rect = element.getBoundingClientRect();
+  const frameX = (clientX - rect.left) / scale;
+  const frameY = (clientY - rect.top) / scale;
 
   const zoomRatio = newZoom / customZoom.value;
-  customPanX.value = mouseFrameX - (mouseFrameX - customPanX.value) * zoomRatio;
-  customPanY.value = mouseFrameY - (mouseFrameY - customPanY.value) * zoomRatio;
+  customPanX.value = frameX - (frameX - customPanX.value) * zoomRatio;
+  customPanY.value = frameY - (frameY - customPanY.value) * zoomRatio;
   customZoom.value = newZoom;
 
   quickFrameUpdate();
   debouncedUpdatePreview();
+}
+
+function onWheel(event) {
+  if (scaleMode.value !== "custom" || !sourceCanvas) return;
+  event.preventDefault();
+  zoomBy(event.deltaY > 0 ? 0.95 : 1.05, event.clientX, event.clientY, event.currentTarget);
 }
 
 function updateSlider(event) {
@@ -624,10 +673,10 @@ onUnmounted(() => {
           <div
             class="comparison-container"
             :class="{ 'custom-mode': scaleMode === 'custom' }"
-            @mousedown="onMouseDown"
-            @mousemove="onMouseMove"
-            @mouseup="onMouseUp"
-            @mouseleave="onMouseUp"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
             @wheel="onWheel"
           >
             <div class="canvas-wrapper">
@@ -656,7 +705,7 @@ onUnmounted(() => {
                 <span class="text-caption">Processed →</span>
               </template>
               <span v-else class="text-caption text-medium-emphasis">
-                Drag to pan, scroll to zoom
+                Drag to pan, scroll or pinch to zoom
               </span>
             </div>
           </div>
@@ -690,10 +739,14 @@ onUnmounted(() => {
   position: relative;
   cursor: ew-resize;
   user-select: none;
+  /* A finger across the preview moves the slider; up and down still scrolls the page */
+  touch-action: pan-y;
 }
 
 .comparison-container.custom-mode {
   cursor: grab;
+  /* Panning and pinching take every gesture */
+  touch-action: none;
 }
 
 .comparison-container.custom-mode:active {

@@ -216,6 +216,34 @@ describe("uploading", () => {
     expect(wrapper.find(".upload-zone").exists()).toBe(true);
   });
 
+  describe("on a touch screen", () => {
+    // The test setup gives jsdom a matchMedia; put it back after each test
+    const original = window.matchMedia;
+    afterEach(() => {
+      window.matchMedia = original;
+    });
+
+    it("asks to tap, not to click or drag", async () => {
+      window.matchMedia = vi.fn(() => ({ matches: true }));
+      const { wrapper } = await mounted();
+      expect(window.matchMedia).toHaveBeenCalledWith("(pointer: coarse)");
+      expect(wrapper.text()).toContain("Tap to choose photos");
+      expect(wrapper.text()).not.toContain("drag");
+    });
+
+    it("keeps the click and drag wording for a mouse", async () => {
+      window.matchMedia = vi.fn(() => ({ matches: false }));
+      const { wrapper } = await mounted();
+      expect(wrapper.text()).toContain("Click or drag image to upload");
+    });
+
+    it("copes with a browser that cannot say", async () => {
+      window.matchMedia = undefined;
+      const { wrapper } = await mounted();
+      expect(wrapper.text()).toContain("Click or drag image to upload");
+    });
+  });
+
   describe("with the sync", () => {
     it("is busy for the sync while a photo is open for editing, and not otherwise", async () => {
       const { wrapper } = await mounted();

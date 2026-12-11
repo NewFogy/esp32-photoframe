@@ -11,6 +11,10 @@ import { uploadBaseName } from "../utils/uploadName";
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const uploadsStore = useUploadsStore();
+
+// A touch screen has nothing to click or to drag a file onto
+const touchScreen =
+  typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 const syncStore = useSyncStore();
 
 function toggleWideEdit() {
@@ -535,7 +539,9 @@ onUnmounted(() => syncStore.setEditorBusy(false));
 
 <template>
   <v-card class="mt-4" :class="{ 'wide-edit-card': wideEdit && showPreview }">
-    <v-card-title class="d-flex align-center">
+    <!-- Wraps: on a phone the storage readout goes under the title instead of
+         running off the card (and taking the format button with it) -->
+    <v-card-title class="d-flex align-center flex-wrap upload-title" style="white-space: normal">
       <v-icon icon="mdi-upload" class="mr-2" />
       Upload Image
       <v-spacer />
@@ -549,13 +555,16 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         class="mr-1"
         @click="toggleWideEdit"
       />
-      <template v-if="canSaveToAlbum && appStore.systemInfo.storage_total > 0">
+      <div
+        v-if="canSaveToAlbum && appStore.systemInfo.storage_total > 0"
+        class="d-flex align-center storage-readout"
+      >
         <v-icon
           :icon="appStore.systemInfo.sdcard_inserted ? 'mdi-sd' : 'mdi-database'"
           size="small"
           class="mr-1"
         />
-        <span class="text-body-2 text-medium-emphasis mr-2">
+        <span class="text-body-2 text-medium-emphasis mr-2 text-no-wrap">
           {{ storageUsedMBString }} / {{ storageTotalMBString }}
         </span>
         <v-chip size="x-small" :color="storageColor" variant="flat" class="text-white">
@@ -569,7 +578,7 @@ onUnmounted(() => syncStore.setEditorBusy(false));
           title="Format storage"
           @click="showFormatConfirm = true"
         />
-      </template>
+      </div>
     </v-card-title>
 
     <v-card-text>
@@ -602,14 +611,18 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         @drop.prevent="onFileSelected({ target: { files: $event.dataTransfer.files } })"
       >
         <v-icon icon="mdi-cloud-upload" size="64" color="grey" />
-        <p class="text-h6 mt-4">Click or drag image to upload</p>
-        <p class="text-body-2 text-grey">Supports: JPG, PNG, WebP, GIF, BMP; HEIC only in Safari</p>
-        <p v-if="canSaveToAlbum" class="text-body-2 text-grey">
+        <p class="text-h6 mt-4">
+          {{ touchScreen ? "Tap to choose photos" : "Click or drag image to upload" }}
+        </p>
+        <p class="text-body-2 text-medium-emphasis">
+          Supports: JPG, PNG, WebP, GIF, BMP; HEIC only in Safari
+        </p>
+        <p v-if="canSaveToAlbum" class="text-body-2 text-medium-emphasis">
           Choose several photos to add them all at once
         </p>
         <div class="my-3 d-flex align-center" style="width: 100%">
           <v-divider />
-          <span class="mx-2 text-grey text-caption">OR</span>
+          <span class="mx-2 text-medium-emphasis text-caption">OR</span>
           <v-divider />
         </div>
         <v-btn color="primary" variant="tonal" @click.stop="openAiDialog">

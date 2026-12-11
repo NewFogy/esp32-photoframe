@@ -43,7 +43,7 @@ const summary = computed(() => {
     <v-card-title class="d-flex align-center text-subtitle-1">
       Adding photos
       <v-spacer />
-      <span class="text-body-2 text-grey-darken-1" role="status" aria-live="polite">{{
+      <span class="text-body-2 text-medium-emphasis" role="status" aria-live="polite">{{
         summary
       }}</span>
     </v-card-title>
@@ -91,7 +91,7 @@ const summary = computed(() => {
         <v-list-item-title>{{ item.name }}</v-list-item-title>
         <v-list-item-subtitle :class="{ 'text-error': item.state === 'failed' }">
           {{ LABELS[item.state] }}<span v-if="item.error">: {{ item.error }}</span>
-          <span v-if="item.album" class="ml-2 text-grey">to {{ item.album }}</span>
+          <span v-if="item.album" class="ml-2 text-medium-emphasis">to {{ item.album }}</span>
         </v-list-item-subtitle>
         <template #append>
           <v-btn

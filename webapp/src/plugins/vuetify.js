@@ -31,13 +31,15 @@ export default createVuetify({
     themes: {
       light: {
         colors: {
-          primary: "#ce9160",
+          // Colours that carry text (buttons, links, badges) are dark enough for it:
+          // white on the earlier #ce9160 was 2.7:1, the minimum is 4.5:1
+          primary: "#a0622f",
           secondary: "#424242",
           accent: "#82B1FF",
           error: "#982f2f",
           info: "#2f6398",
-          success: "#2f9852",
-          warning: "#987e2f",
+          success: "#257a3f",
+          warning: "#85692a",
         },
       },
     },

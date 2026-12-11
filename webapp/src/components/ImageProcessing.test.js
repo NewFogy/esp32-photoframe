@@ -189,3 +189,142 @@ describe("ImageProcessing rotate, mirror and custom layout", () => {
     expect(exposed(wrapper).getUploadParams().transform).toEqual({ rotation: 0, flipH: false });
   });
 });
+
+describe("ImageProcessing: a mouse, a finger or two", () => {
+  // jsdom lays nothing out: give the preview a size, and send the pointer
+  // events the way a browser does (a MouseEvent carrying a pointerId)
+  function surface(wrapper) {
+    const el = wrapper.find(".comparison-container").element;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 240 });
+    const send = (type, id, x, y) => {
+      const event = new MouseEvent(type, {
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, "pointerId", { value: id });
+      el.dispatchEvent(event);
+    };
+    return {
+      down: (id, x, y) => send("pointerdown", id, x, y),
+      move: (id, x, y) => send("pointermove", id, x, y),
+      up: (id, x = 0, y = 0) => send("pointerup", id, x, y),
+      cancel: (id) => send("pointercancel", id, 0, 0),
+    };
+  }
+  const slider = (wrapper) => wrapper.vm.$.setupState.sliderPosition;
+
+  async function customMode() {
+    const wrapper = await withPhoto();
+    exposed(wrapper).scaleMode = "custom";
+    await vi.advanceTimersByTimeAsync(0);
+    return wrapper;
+  }
+
+  it("moves the comparison slider with a finger, and stops when it is lifted", async () => {
+    const wrapper = await withPhoto();
+    const pointer = surface(wrapper);
+    pointer.down(1, 100, 50);
+    expect(slider(wrapper)).toBe(25);
+    pointer.move(1, 300, 60);
+    expect(slider(wrapper)).toBe(75);
+    pointer.up(1, 300, 60);
+    pointer.move(1, 40, 60); // lifted: no longer follows
+    expect(slider(wrapper)).toBe(75);
+  });
+
+  it("keeps the slider inside the preview", async () => {
+    const wrapper = await withPhoto();
+    const pointer = surface(wrapper);
+    pointer.down(1, 100, 50);
+    pointer.move(1, -50, 50);
+    expect(slider(wrapper)).toBe(0);
+    pointer.move(1, 900, 50);
+    expect(slider(wrapper)).toBe(100);
+    pointer.cancel(1); // a gesture the browser took over
+    pointer.move(1, 200, 50);
+    expect(slider(wrapper)).toBe(100);
+  });
+
+  it("pans the picture by dragging, in custom framing", async () => {
+    const wrapper = await customMode();
+    const pointer = surface(wrapper);
+    pointer.down(1, 100, 100);
+    pointer.move(1, 130, 110);
+    expect(exposed(wrapper).getUploadParams()).toMatchObject({ panX: 110, panY: 10, zoom: 1 });
+    pointer.up(1, 130, 110);
+    pointer.move(1, 400, 400); // lifted
+    expect(exposed(wrapper).getUploadParams()).toMatchObject({ panX: 110, panY: 10 });
+  });
+
+  it("zooms with the wheel, around the cursor", async () => {
+    const wrapper = await customMode();
+    const el = wrapper.find(".comparison-container").element;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 240 });
+    const wheel = new WheelEvent("wheel", {
+      deltaY: -1,
+      clientX: 200,
+      clientY: 100,
+      bubbles: true,
+      cancelable: true,
+    });
+    el.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    const { zoom, panX } = exposed(wrapper).getUploadParams();
+    expect(zoom).toBeCloseTo(1.05, 5);
+    // the point under the cursor stays put: 200 - (200 - 80) * 1.05
+    expect(panX).toBeCloseTo(200 - 120 * 1.05, 5);
+  });
+
+  it("zooms with two fingers moving apart, and out when they come together", async () => {
+    const wrapper = await customMode();
+    const pointer = surface(wrapper);
+    pointer.down(1, 150, 100);
+    pointer.down(2, 250, 100); // two fingers 100 px apart
+    pointer.move(1, 100, 100);
+    pointer.move(2, 300, 100); // 200 px apart: twice as big
+    expect(exposed(wrapper).getUploadParams().zoom).toBeCloseTo(2, 5);
+
+    pointer.move(1, 150, 100);
+    pointer.move(2, 250, 100); // back to 100 apart
+    expect(exposed(wrapper).getUploadParams().zoom).toBeCloseTo(1, 5);
+  });
+
+  it("does not zoom past what the picture can take", async () => {
+    const wrapper = await customMode();
+    const pointer = surface(wrapper);
+    pointer.down(1, 199, 100);
+    pointer.down(2, 201, 100);
+    pointer.move(1, 0, 100);
+    pointer.move(2, 400, 100); // 2 px to 400 px: a factor of 200
+    expect(exposed(wrapper).getUploadParams().zoom).toBeCloseTo(6.25, 5);
+  });
+
+  it("goes on panning with the finger that stays down after a pinch", async () => {
+    const wrapper = await customMode();
+    const pointer = surface(wrapper);
+    pointer.down(1, 150, 100);
+    pointer.down(2, 250, 100);
+    pointer.up(2, 250, 100); // one finger lifted
+    const before = exposed(wrapper).getUploadParams();
+    pointer.move(1, 180, 120);
+    const after = exposed(wrapper).getUploadParams();
+    expect(after.panX - before.panX).toBe(30);
+    expect(after.panY - before.panY).toBe(20);
+    expect(after.zoom).toBe(before.zoom);
+  });
+
+  it("ignores a second finger on the comparison slider", async () => {
+    const wrapper = await withPhoto();
+    const pointer = surface(wrapper);
+    pointer.down(1, 100, 50);
+    pointer.down(2, 300, 50);
+    expect(slider(wrapper)).toBe(25); // the second touch did not move it
+  });
+
+  it("tells a touch screen how to pinch", async () => {
+    const wrapper = await customMode();
+    expect(wrapper.text()).toContain("Drag to pan, scroll or pinch to zoom");
+  });
+});

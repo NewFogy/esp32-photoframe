@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useDisplay } from "vuetify";
 import { useAppStore, useSettingsStore, useSyncStore } from "../stores";
 import AppHeader from "../components/AppHeader.vue";
 import AlbumGallery from "../components/AlbumGallery.vue";
@@ -11,6 +12,12 @@ import OtaUpdate from "../components/OtaUpdate.vue";
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const syncStore = useSyncStore();
+
+// On a phone the settings and the firmware card are behind a button: most
+// visits are to add photos, and they would otherwise be most of the scroll
+const display = useDisplay();
+const compact = computed(() => display.smAndDown.value);
+const settingsOpen = ref(false);
 
 // Set when the page is left: what is still being awaited must not start timers
 let unmounted = false;
@@ -167,15 +174,33 @@ onUnmounted(() => {
           text="This device supports an SD card. To upload images and create multiple albums, please insert one and restart the device."
         ></v-alert>
 
+        <!-- Adding photos first: it is what most visits are for -->
+        <ImageUpload />
+
         <AlbumGallery
           v-if="appStore.systemInfo.sdcard_inserted || appStore.systemInfo.has_flash_storage"
+          class="mt-6"
         />
 
-        <ImageUpload class="mt-6" />
+        <v-btn
+          v-if="compact"
+          block
+          variant="tonal"
+          color="primary"
+          class="mt-6 settings-toggle"
+          prepend-icon="mdi-cog"
+          :append-icon="settingsOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+          :aria-expanded="settingsOpen"
+          @click="settingsOpen = !settingsOpen"
+        >
+          {{ settingsOpen ? "Hide settings" : "Settings and firmware" }}
+        </v-btn>
 
-        <SettingsPanel class="mt-6" />
+        <template v-if="!compact || settingsOpen">
+          <SettingsPanel class="mt-6" />
 
-        <OtaUpdate class="mt-6" />
+          <OtaUpdate class="mt-6" />
+        </template>
       </v-container>
     </v-main>
 
