@@ -193,7 +193,9 @@ typedef enum { IP_MODE_DHCP = 0, IP_MODE_STATIC = 1 } ip_mode_t;
 #define NVS_GOOGLE_API_KEY_KEY "google_key"
 
 // OTA Configuration
-#define GITHUB_API_URL "https://api.github.com/repos/aitjcize/esp32-photoframe/releases/latest"
+// Where the update check looks for a newer release: this fork's own releases, not the
+// original project's (its firmware has no sync mode). Change it with the repository's name.
+#define GITHUB_API_URL "https://api.github.com/repos/NewFogy/esp32-photoframe/releases/latest"
 // Automatic updates (auto_update setting) skip a frame on battery below this
 // voltage and retry at the next daily check. Voltage, not percentage: the
 // percentage some boards report is unreliable.

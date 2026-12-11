@@ -4,6 +4,15 @@ Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M
 
 ![PhotoFrame](.img/esp32-photoframe.png)
 
+> **About this fork.** This is a fork of [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-photoframe) at v2.23.0, made so that people who are not technical can use the frame. The firmware, the dithering and most of the web interface are the original author's work (MIT, see [License](#license)). This fork adds:
+>
+> - **Sync mode**: press the wake button (BOOT on the Waveshare PhotoPainter) and the frame shows a QR code for its web page. Add photos from a phone, tap **End Sync**, and the frame puts a picture back and sleeps.
+> - **Photos are dithered in the phone's browser**, several at once, each with its own progress, into the album you choose (*On display* or *Storage*).
+> - **Panel safety rules**: the panel is refreshed at most once every 3 minutes and at least once every 24 hours, across sleep, power cuts and a lost clock.
+> - **A simpler web page**: the first page is only for photos; settings and firmware updates are on their own page (`/settings`). A purple theme, larger touch targets, and a one-time question for the time zone.
+>
+> **Hardware:** the fork is built for the Waveshare PhotoPainter (7.3" Spectra 6). Other boards still build, but the fork has not been tested on any hardware yet, and the support labels below are the original author's. A short guide for the person using the frame is in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
 ## Key Features
 
 - 🎨 **Superior Image Quality**: dithering with the panel's measured colors, calibrated for your own display, on color and grayscale panels
@@ -14,6 +23,7 @@ Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M
 - 🖼️ **Image Server**: [companion server](https://github.com/aitjcize/esp32-photoframe-server) with Google Photos, Immich, Synology Photos, Unsplash, Pexels, Telegram and AI generation, plus date/time and weather overlays
 - 🏠 **Home Assistant**: [companion integration](https://github.com/aitjcize/ha-esp32-photoframe)
 - ⬆️ **Firmware Updates**: over the air from GitHub releases, optionally automatic
+- 📲 **Sync mode** (this fork): add photos from a phone through a QR code, no SD card shuffling
 - 🔌 **REST API**: full programmatic control ([API docs](docs/API.md))
 
 ## Supported Hardware
@@ -37,7 +47,7 @@ Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M
 
 \* A driver board that takes more than one panel: you pick yours in the web flasher, or later under **Settings > General > Panel**. See [Choosing the panel](docs/BOARDS.md#choosing-the-panel).
 
-- **Official**: I own the board and test changes on it.
+- **Official**: the original author owns the board and tested changes on it (before this fork).
 - **Community**: I don't have the board. Support was built from its documentation and is tested by users who have one, so a release can break it without my noticing; please [open an issue](https://github.com/aitjcize/esp32-photoframe/issues) if it does.
 - **Untested**: built from the panel's documentation, but nobody has reported it working yet. If you have one, please [open an issue](https://github.com/aitjcize/esp32-photoframe/issues) with what you see.
 
@@ -47,7 +57,7 @@ Sensors, storage and known issues for each board are in [Board Notes](docs/BOARD
 
 ### 1. Flash the firmware
 
-**[🌐 Flash from your browser](https://aitjcize.github.io/esp32-photoframe/#flash)** (Chrome, Edge or Opera). Your settings and WiFi are kept unless you tick "Erase device".
+Build and flash this fork from source: see [docs/DEV.md](docs/DEV.md). (The original project's [browser flasher](https://aitjcize.github.io/esp32-photoframe/#flash) installs *its* firmware, which has no sync mode.)
 
 ### 2. Connect it to WiFi
 
@@ -168,13 +178,13 @@ The measured palette accounts for the fact that e-paper displays show darker, mo
 - **Image conversion library**: [epaper-image-convert](https://github.com/aitjcize/epaper-image-convert)
 - **Decoding a crash report**: [DEV.md → Decoding a crash report](docs/DEV.md#decoding-a-crash-report)
 
-## Donate a board 🎁
+## Donate a board 🎁 (original project)
 
 Adding a board is far easier, and keeping it working far more reliable, with the hardware on my desk. If you'd like a board supported, or a Community board moved to Official, consider donating one: [open an issue](https://github.com/aitjcize/esp32-photoframe/issues/new) naming the board and saying you'd like to donate it, and I'll follow up there on where to send it.
 
 ## Support
 
-If you find this project useful, consider buying me a coffee! ☕
+If the original project is useful to you, consider supporting its author: ☕
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/aitjcize)
 

@@ -14,7 +14,12 @@ export default async function warmUp(config) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    // The photos page, and the settings page: they pull in different modules
     await page.goto(baseURL, { timeout: WARM_UP_TIMEOUT });
+    await page
+      .locator(".v-card-title", { hasText: "Upload Image" })
+      .waitFor({ timeout: WARM_UP_TIMEOUT });
+    await page.goto(`${baseURL}/settings`, { timeout: WARM_UP_TIMEOUT });
     await page.getByRole("tab", { name: "General" }).waitFor({ timeout: WARM_UP_TIMEOUT });
     // The dev server reloads the page if this load found dependencies it
     // hadn't pre-bundled; let that settle too

@@ -252,12 +252,7 @@ jobs:
           ## Improvements
 
           ## Installation
-          ### Web Flasher (Easiest)
-
-          Flash directly from your browser (Chrome/Edge/Opera required):
-          **[https://aitjcize.github.io/esp32-photoframe/#flash](https://aitjcize.github.io/esp32-photoframe/)**
-
-          It keeps your settings and WiFi unless you tick "Erase device".
+          The original project's web flasher installs the original firmware, which has no sync mode. Use the files below.
 
           ### Manually
           Writing a merged binary at 0x0 resets every setting, WiFi included (stored photos are kept).
