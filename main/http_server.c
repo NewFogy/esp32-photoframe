@@ -259,7 +259,11 @@ static void register_uri(const char *uri, httpd_method_t method, http_handler_fn
 {
     httpd_uri_t u = {
         .uri = uri, .method = method, .handler = auth_gate, .user_ctx = (void *) handler};
-    httpd_register_uri_handler(server, &u);
+    esp_err_t err = httpd_register_uri_handler(server, &u);
+    if (err != ESP_OK) {
+        // Past max_uri_handlers a route is silently missing otherwise
+        ESP_LOGE(TAG, "Could not register %s: %s", uri, esp_err_to_name(err));
+    }
 }
 
 static esp_err_t index_handler(httpd_req_t *req)
@@ -424,6 +428,20 @@ static void send_process_error(httpd_req_t *req, esp_err_t err)
     }
 }
 
+// The 429 for a panel that was refreshed too recently: how long to wait, in
+// the Retry-After header and in words
+static void send_panel_cooling(httpd_req_t *req, int wait)
+{
+    char retry_after[12];
+    snprintf(retry_after, sizeof(retry_after), "%d", wait);
+    char message[96];
+    snprintf(message, sizeof(message),
+             "The panel was refreshed a moment ago. Try again in %d seconds.", wait);
+    httpd_resp_set_status(req, "429 Too Many Requests");
+    httpd_resp_set_hdr(req, "Retry-After", retry_after);
+    httpd_resp_sendstr(req, message);
+}
+
 // Common tail of both direct display arms once the source image (and an
 // optional thumbnail) sit in files: put the image on the panel, retire the
 // original into the .current.* scheme, and answer the request. Consumes
@@ -432,6 +450,20 @@ static esp_err_t display_received_image(httpd_req_t *req, const char *image_path
                                         image_format_t format, const char *thumbnail_path)
 {
     bool has_thumbnail = thumbnail_path != NULL;
+
+    // The check at the start of the request was minutes of upload ago: asked
+    // again before the picture takes the place of the current one, so a refusal
+    // now throws away only the upload, not the picture that is on the panel
+    int wait = display_manager_refresh_wait_sec();
+    if (wait > 0) {
+        ESP_LOGW(TAG, "The panel was refreshed during the upload; refusing for %d s", wait);
+        unlink(image_path);
+        if (has_thumbnail) {
+            unlink(thumbnail_path);
+        }
+        send_panel_cooling(req, wait);
+        return ESP_OK;
+    }
 
     if (format == IMAGE_FORMAT_EPD_GZ || format == IMAGE_FORMAT_BMP) {
         // Display-ready file formats: move into the .current.* slot and let
@@ -446,13 +478,19 @@ static esp_err_t display_received_image(httpd_req_t *req, const char *image_path
             return ESP_FAIL;
         }
 
-        if (display_manager_show_image(display_path) != ESP_OK) {
+        esp_err_t shown = display_manager_show_image(display_path);
+        if (shown != ESP_OK) {
             // Drop the staged file: a previous display's link may point at
             // this .current.* name, and it must not resolve to the failed
             // upload
             unlink(display_path);
             if (has_thumbnail)
                 unlink(thumbnail_path);
+            if (shown == ESP_ERR_INVALID_STATE) {
+                // The panel was refreshed between the check above and here
+                send_panel_cooling(req, display_manager_refresh_wait_sec());
+                return ESP_OK;
+            }
             httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to display image");
             return ESP_FAIL;
         }
@@ -528,7 +566,7 @@ static esp_err_t receive_raw_body(httpd_req_t *req, const char *dest_path)
 static void drain_request_body(httpd_req_t *req)
 {
     if (req->content_len == 0 || req->content_len > DRAIN_BODY_MAX_BYTES) {
-        return;  // too much to read for a refusal: the connection is closed instead
+        return;  // too much to read for a refusal: left unread, the server discards it later
     }
     char buf[512];
     size_t remaining = req->content_len;
@@ -554,14 +592,7 @@ static bool refuse_while_panel_cools(httpd_req_t *req)
     }
     ESP_LOGW(TAG, "Panel refreshed recently, refusing for %d s", wait);
     drain_request_body(req);
-    char retry_after[12];
-    snprintf(retry_after, sizeof(retry_after), "%d", wait);
-    char message[96];
-    snprintf(message, sizeof(message),
-             "The panel was refreshed a moment ago. Try again in %d seconds.", wait);
-    httpd_resp_set_status(req, "429 Too Many Requests");
-    httpd_resp_set_hdr(req, "Retry-After", retry_after);
-    httpd_resp_sendstr(req, message);
+    send_panel_cooling(req, wait);
     return true;
 }
 
@@ -1275,9 +1306,7 @@ static esp_err_t rotate_handler(httpd_req_t *req)
     }
     if (rotated == ESP_ERR_NOT_FINISHED) {
         // The panel was refreshed between the check at the top and here
-        httpd_resp_set_status(req, "429 Too Many Requests");
-        httpd_resp_sendstr(req,
-                           "The panel was refreshed a moment ago. Try again in a few minutes.");
+        send_panel_cooling(req, display_manager_refresh_wait_sec());
         return ESP_OK;  // answered
     }
     if (rotated == ESP_OK) {
@@ -2573,7 +2602,7 @@ static esp_err_t color_palette_handler(httpd_req_t *req)
 esp_err_t http_server_init(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    // 48 registered; a registration past the limit fails at boot with only a
+    // 51 registered; a registration past the limit fails at boot with only a
     // log line, so leave room
     config.max_uri_handlers = 56;
     config.stack_size = 12288;       // Increased from 8192 to 12KB
