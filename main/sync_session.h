@@ -22,6 +22,7 @@ typedef struct {
     bool active;
     bool ending;
     bool address_shown;          // the QR screen is on the panel
+    bool address_pending;        // the QR screen is being drawn (about 25 s)
     int photos_added;            // stored during this session
     int64_t page_busy_until_us;  // 0: the page has not reported busy
 } sync_session_t;
@@ -32,6 +33,7 @@ typedef enum {
     SYNC_END_ALREADY_ENDING,
     SYNC_END_UPLOADING,  // a request is writing a photo right now
     SYNC_END_PAGE_BUSY,  // the page is preparing or sending photos
+    SYNC_END_STARTING,   // the QR screen is still being drawn
 } sync_end_result_t;
 
 typedef enum {
@@ -41,6 +43,15 @@ typedef enum {
 } sync_after_t;
 
 void sync_session_start(sync_session_t *s, bool address_shown);
+
+// The session begins at once, before the QR screen is drawn (a photo or a "busy" report that
+// arrives during the 25 s draw is counted), and cannot be ended until it is done drawing.
+void sync_session_begin(sync_session_t *s, bool address_pending);
+void sync_session_address_done(sync_session_t *s, bool shown);
+
+// Photos are refused once the end has been accepted: the end task decides what to draw
+// from the photos there are, and a late one would be saved and never shown
+bool sync_session_accepts_photos(const sync_session_t *s);
 void sync_session_note_photo_added(sync_session_t *s);
 
 // The page's report of whether it is busy (preparing or sending photos)

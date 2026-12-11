@@ -408,12 +408,18 @@ static esp_err_t send_display_success(httpd_req_t *req)
     return ESP_OK;
 }
 
+static void send_panel_cooling(httpd_req_t *req, int wait);
+
 // Map a processing failure to the right HTTP error, with detail when the
 // image processor recorded any
 static void send_process_error(httpd_req_t *req, esp_err_t err)
 {
     ESP_LOGE(TAG, "Failed to process image: %s", esp_err_to_name(err));
-    if (err == ESP_ERR_INVALID_SIZE) {
+    if (err == ESP_ERR_INVALID_STATE) {
+        // The panel was refreshed between the check at the start of the request and the
+        // streaming of the picture (a button press, the end of a sync): the same answer
+        send_panel_cooling(req, display_manager_refresh_wait_sec());
+    } else if (err == ESP_ERR_INVALID_SIZE) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
                             "Image is too large. Please resize and try again.");
     } else if (err == ESP_ERR_NO_MEM) {
@@ -561,12 +567,18 @@ static esp_err_t receive_raw_body(httpd_req_t *req, const char *dest_path)
 // Read and drop a request's body (up to a limit). A refusal sent while the
 // client is still sending can end in a connection reset that takes the answer
 // with it, and the page would report a network failure instead of "try again".
+// Returns false when part of the body was left unread (too big, too slow, or the
+// client went away): the connection is then closed by failing the handler, because
+// esp_http_server would otherwise go on reading the rest with no overall time limit.
 #define DRAIN_BODY_MAX_BYTES (2 * 1024 * 1024)
 #define DRAIN_BODY_MAX_US (15 * 1000000LL)
-static void drain_request_body(httpd_req_t *req)
+static bool drain_request_body(httpd_req_t *req)
 {
-    if (req->content_len == 0 || req->content_len > DRAIN_BODY_MAX_BYTES) {
-        return;  // too much to read for a refusal: left unread, the server discards it later
+    if (req->content_len == 0) {
+        return true;
+    }
+    if (req->content_len > DRAIN_BODY_MAX_BYTES) {
+        return false;  // too much to read for a refusal
     }
     char buf[512];
     size_t remaining = req->content_len;
@@ -574,25 +586,28 @@ static void drain_request_body(httpd_req_t *req)
     while (remaining > 0 && esp_timer_get_time() - started_us < DRAIN_BODY_MAX_US) {
         int got = httpd_req_recv(req, buf, remaining < sizeof(buf) ? remaining : sizeof(buf));
         if (got <= 0) {
-            break;
+            return false;
         }
         remaining -= (size_t) got;
     }
+    return remaining == 0;
 }
 
 // Answer 429 when the panel was refreshed too recently to be refreshed again
 // (panel_guard.h: 180 s). Asked at the start of a request that would refresh
 // the panel, before a body is read: an upload that display_manager then
 // refused would be thrown away. Returns true when the request was answered.
-static bool refuse_while_panel_cools(httpd_req_t *req)
+static bool refuse_while_panel_cools(httpd_req_t *req, esp_err_t *result)
 {
     int wait = display_manager_refresh_wait_sec();
     if (wait <= 0) {
         return false;
     }
     ESP_LOGW(TAG, "Panel refreshed recently, refusing for %d s", wait);
-    drain_request_body(req);
+    bool drained = drain_request_body(req);
     send_panel_cooling(req, wait);
+    // The answer is sent; failing the handler closes the connection when body was left unread
+    *result = drained ? ESP_OK : ESP_FAIL;
     return true;
 }
 
@@ -606,8 +621,9 @@ static esp_err_t display_image_direct_unlocked(httpd_req_t *req)
 
     power_manager_reset_sleep_timer();
 
-    if (refuse_while_panel_cools(req)) {
-        return ESP_OK;  // answered
+    esp_err_t refused = ESP_OK;
+    if (refuse_while_panel_cools(req, &refused)) {
+        return refused;  // answered
     }
 
     // Check if display is already busy
@@ -644,6 +660,9 @@ static esp_err_t display_image_direct_unlocked(httpd_req_t *req)
         }
 
         if (!result.has_image) {
+            if (result.has_thumbnail) {
+                unlink(result.thumbnail_path);
+            }
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No image file in multipart upload");
             return ESP_FAIL;
         }
@@ -691,6 +710,15 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
     }
 
     power_manager_reset_sleep_timer();
+
+    // Once the end of a sync is accepted the frame decides what to draw from the photos it has:
+    // one saved now would never be shown
+    if (!sync_mode_accepts_photos()) {
+        bool drained = drain_request_body(req);
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "The sync is ending. Wake the frame again to add more photos.");
+        return drained ? ESP_OK : ESP_FAIL;
+    }
 
     ESP_LOGI(TAG, "Upload started, content length: %d", req->content_len);
 
@@ -990,8 +1018,9 @@ static esp_err_t display_image_handler(httpd_req_t *req)
 
     power_manager_reset_sleep_timer();
 
-    if (refuse_while_panel_cools(req)) {
-        return ESP_OK;  // answered
+    esp_err_t refused = ESP_OK;
+    if (refuse_while_panel_cools(req, &refused)) {
+        return refused;  // answered
     }
 
     // Check if display is already busy
@@ -1293,8 +1322,9 @@ static esp_err_t rotate_handler(httpd_req_t *req)
 
     power_manager_reset_sleep_timer();
 
-    if (refuse_while_panel_cools(req)) {
-        return ESP_OK;  // answered
+    esp_err_t refused = ESP_OK;
+    if (refuse_while_panel_cools(req, &refused)) {
+        return refused;  // answered
     }
 
     // Synchronous rotation as requested by maintainer
@@ -2296,8 +2326,9 @@ static esp_err_t display_calibration_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "Displaying calibration pattern on e-paper");
 
-    if (refuse_while_panel_cools(req)) {
-        return ESP_OK;  // answered
+    esp_err_t refused = ESP_OK;
+    if (refuse_while_panel_cools(req, &refused)) {
+        return refused;  // answered
     }
 
     // Generate and display calibration pattern dynamically

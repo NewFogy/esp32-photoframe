@@ -35,12 +35,22 @@ static portMUX_TYPE session_lock = portMUX_INITIALIZER_UNLOCKED;
 // Draw the "Add photos" screen with the frame's address. False when it was not
 // drawn: no address yet, or the panel was refreshed too recently (the screen
 // comes with a 3 minute wait, and the panel needs 180 s between refreshes).
+// Settles the session's "address on the panel" answer. Called with the display lock still held
+// when the screen was drawn, so a sleep waiting for that lock sees the answer.
+static void address_done(bool shown)
+{
+    portENTER_CRITICAL(&session_lock);
+    sync_session_address_done(&session, shown);
+    portEXIT_CRITICAL(&session_lock);
+}
+
 static bool show_address_screen(void)
 {
     char ip[16] = {0};
     if (wifi_manager_get_ip(ip, sizeof(ip)) != ESP_OK || ip[0] == '\0' ||
         strcmp(ip, "0.0.0.0") == 0) {
         ESP_LOGW(TAG, "No address to show yet; leaving the panel alone");
+        address_done(false);
         return false;
     }
 
@@ -49,15 +59,17 @@ static bool show_address_screen(void)
 
     if (display_manager_lock() != ESP_OK) {
         ESP_LOGW(TAG, "The panel is busy; leaving it alone");
+        address_done(false);
         return false;
     }
     // Asked with the lock held: nothing can refresh the panel between the
     // answer and the drawing
     int wait = display_manager_refresh_wait_sec_locked();
     if (wait > 0) {
-        display_manager_unlock();
         ESP_LOGW(TAG, "Not drawing the address: the panel was refreshed recently (%d s to go)",
                  wait);
+        address_done(false);
+        display_manager_unlock();
         return false;
     }
     // Recorded before the 25 s update, as every refresh is: a crash or a power
@@ -67,23 +79,28 @@ static bool show_address_screen(void)
     if (err == ESP_OK) {
         display_manager_note_refresh_locked();
     }
+    address_done(err == ESP_OK);
     display_manager_unlock();
     return err == ESP_OK;
 }
 
 void sync_mode_begin(bool wifi_up)
 {
-    bool shown = false;
-    if (wifi_up && config_manager_get_sync_show_address()) {
-        shown = show_address_screen();
-    }
+    bool wanted = wifi_up && config_manager_get_sync_show_address();
 
+    // The session starts before the screen is drawn: the web server is already up, and a photo
+    // or a "busy" report during the 25 s draw must count. It cannot be ended until the screen
+    // is settled.
     portENTER_CRITICAL(&session_lock);
-    sync_session_start(&session, shown);
+    sync_session_begin(&session, wanted);
     session_done = false;
     session_sleeping = false;
     portEXIT_CRITICAL(&session_lock);
 
+    bool shown = wanted ? show_address_screen() : false;
+
+    // The time to scan and open the page starts now, not at the wake
+    power_manager_reset_sleep_timer();
     ESP_LOGI(TAG, "Sync started (address screen %s)", shown ? "shown" : "not shown");
 }
 
@@ -93,6 +110,14 @@ bool sync_mode_active(void)
     bool active = session.active;
     portEXIT_CRITICAL(&session_lock);
     return active;
+}
+
+bool sync_mode_accepts_photos(void)
+{
+    portENTER_CRITICAL(&session_lock);
+    bool accepts = sync_session_accepts_photos(&session);
+    portEXIT_CRITICAL(&session_lock);
+    return accepts;
 }
 
 void sync_mode_note_photo_added(void)
@@ -186,18 +211,19 @@ static void end_task(void *arg)
 
 sync_end_result_t sync_mode_request_end(int own_requests)
 {
+    // Counted as work in flight before the session says "ending": a sleep that sees "ending"
+    // must also see the work, with no gap between the two
+    work_guard_begin();
     portENTER_CRITICAL(&session_lock);
-    sync_end_result_t result =
-        sync_session_request_end(&session, esp_timer_get_time(), in_flight_excluding(own_requests));
+    sync_end_result_t result = sync_session_request_end(&session, esp_timer_get_time(),
+                                                        in_flight_excluding(own_requests + 1));
     sync_after_t after = sync_session_after_action(&session);
     portEXIT_CRITICAL(&session_lock);
 
     if (result != SYNC_END_OK) {
+        work_guard_end();
         return result;
     }
-    // Counted as work in flight from now: a sleep that starts before the task
-    // does would otherwise see nothing to wait for
-    work_guard_begin();
     if (xTaskCreate(end_task, "sync_end", SYNC_END_TASK_STACK, (void *) (intptr_t) after, 5,
                     NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the end task");

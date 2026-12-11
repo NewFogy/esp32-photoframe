@@ -5,8 +5,26 @@ void sync_session_start(sync_session_t *s, bool address_shown)
     s->active = true;
     s->ending = false;
     s->address_shown = address_shown;
+    s->address_pending = false;
     s->photos_added = 0;
     s->page_busy_until_us = 0;
+}
+
+void sync_session_begin(sync_session_t *s, bool address_pending)
+{
+    sync_session_start(s, false);
+    s->address_pending = address_pending;
+}
+
+void sync_session_address_done(sync_session_t *s, bool shown)
+{
+    s->address_pending = false;
+    s->address_shown = shown;
+}
+
+bool sync_session_accepts_photos(const sync_session_t *s)
+{
+    return !(s->active && s->ending);
 }
 
 void sync_session_note_photo_added(sync_session_t *s)
@@ -34,6 +52,9 @@ sync_end_result_t sync_session_can_end(const sync_session_t *s, int64_t now_us,
     }
     if (s->ending) {
         return SYNC_END_ALREADY_ENDING;
+    }
+    if (s->address_pending) {
+        return SYNC_END_STARTING;
     }
     if (uploads_in_flight > 0) {
         return SYNC_END_UPLOADING;
@@ -77,6 +98,8 @@ const char *sync_end_reason(sync_end_result_t result)
         return "uploading";
     case SYNC_END_PAGE_BUSY:
         return "page_busy";
+    case SYNC_END_STARTING:
+        return "starting";
     }
     return "unknown";
 }
@@ -94,6 +117,8 @@ const char *sync_end_message(sync_end_result_t result)
         return "A photo is still being saved. Wait for it to finish.";
     case SYNC_END_PAGE_BUSY:
         return "Photos are still being prepared or sent. Wait for them to finish.";
+    case SYNC_END_STARTING:
+        return "The frame is still getting ready. Wait a moment.";
     }
     return "Cannot end sync now";
 }

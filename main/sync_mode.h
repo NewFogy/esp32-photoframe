@@ -19,6 +19,9 @@ bool sync_mode_active(void);
 // A photo was stored during the session
 void sync_mode_note_photo_added(void);
 
+// False once the end has been accepted: a photo then would be saved and never shown
+bool sync_mode_accepts_photos(void);
+
 // The page reports whether it is busy preparing or sending photos
 void sync_mode_set_page_busy(bool busy);
 
