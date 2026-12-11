@@ -162,13 +162,29 @@ export function nextConfigPatch(page) {
     .then((r) => r.postDataJSON());
 }
 
-// Open the main app and wait until it has loaded what the frame reported
-export async function openApp(page) {
-  const loaded = ["/api/system-info", "/api/config", "/api/settings/processing"].map((path) =>
-    page.waitForResponse((r) => new URL(r.url()).pathname === path)
+// Open a page of the app and wait until it has loaded what the frame reported
+async function openPage(page, path) {
+  const loaded = ["/api/system-info", "/api/config", "/api/settings/processing"].map((name) =>
+    page.waitForResponse((r) => new URL(r.url()).pathname === name)
   );
-  await page.goto("/");
+  await page.goto(path);
   await Promise.all(loaded);
+}
+
+// The card where photos are added (a title with more in it, so not by its text alone)
+export function uploadCard(page) {
+  return page.locator(".v-card-title", { hasText: "Upload Image" });
+}
+
+// The first page: adding photos
+export async function openApp(page) {
+  await openPage(page, "/");
+  await expect(uploadCard(page)).toBeVisible();
+}
+
+// The settings page (and the firmware card), a page of its own
+export async function openSettings(page) {
+  await openPage(page, "/settings");
   await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
 }
 

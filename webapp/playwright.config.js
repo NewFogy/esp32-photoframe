@@ -57,6 +57,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     actionTimeout: device ? 30_000 : 10_000,
     viewport: { width: 1280, height: 900 },
+    // The same wherever the tests run: a phone in another zone is what asks a new
+    // frame (still on UTC) for its time zone, and a spec that wants that sets it
+    timezoneId: "UTC",
   },
   metadata: { mode: device ? "device" : "mock", mockUrl, frameHost },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

@@ -21,8 +21,9 @@ const stubs = {
   AppHeader: true,
   AlbumGallery: { template: "<div class='album-gallery' />" },
   ImageUpload: true,
-  SettingsPanel: true,
-  OtaUpdate: true,
+  TimezoneCard: true,
+  // No router here: the link is only looked at
+  RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
 };
 
 function frame(info = INFO, extra = {}) {
@@ -67,7 +68,10 @@ describe("MainApp", () => {
   it("loads system info first, then the rest, then the Default album", async () => {
     const { fetch } = frame();
     await mounted();
-    const paths = fetch.calls.map((c) => `${c.method} ${c.path}`);
+    // (the shell's keep-alive ping is its own, and may come first)
+    const paths = fetch.calls
+      .map((c) => `${c.method} ${c.path}`)
+      .filter((path) => path !== "POST /api/keep_alive");
     expect(paths[0]).toBe("GET /api/system-info");
     expect(paths).toEqual(
       expect.arrayContaining(["GET /api/albums", "GET /api/config", "GET /api/settings/palette"])
@@ -130,7 +134,7 @@ describe("MainApp", () => {
   it("shows the footer from the frame's info", async () => {
     frame();
     const wrapper = await mounted();
-    expect(wrapper.find("footer").text()).toBe("esp32-photoframe v2.21.0");
+    expect(wrapper.find("footer").text()).toContain("esp32-photoframe v2.21.0");
   });
 
   it("asks for an SD card when the slot is empty and hides the gallery", async () => {
@@ -266,65 +270,32 @@ describe("MainApp", () => {
   });
 
   describe("layout", () => {
-    // Vuetify reads the screen width once and then follows resize events
-    async function setWidth(width) {
-      window.innerWidth = width;
-      window.dispatchEvent(new Event("resize"));
-      await vi.advanceTimersByTimeAsync(500);
-    }
-
-    afterEach(async () => {
-      await setWidth(1024);
-    });
-
     const order = (wrapper, ...selectors) =>
       selectors
         .map((sel) => wrapper.html().indexOf(sel))
         .every((pos, i, all) => pos >= 0 && (i === 0 || pos > all[i - 1]));
 
-    it("puts adding photos first, then the albums, then the settings", async () => {
+    it("is for adding photos: the sync, the time zone question, the upload, then the albums", async () => {
       frame();
       const wrapper = await mounted();
-      expect(order(wrapper, "image-upload-stub", "album-gallery", "settings-panel-stub")).toBe(
-        true
-      );
+      expect(order(wrapper, "timezone-card-stub", "image-upload-stub", "album-gallery")).toBe(true);
     });
 
-    it("shows the settings and the firmware card on a wide screen, with no button to hide them", async () => {
+    it("has no settings and no firmware card on it", async () => {
       frame();
-      await setWidth(1280);
-      const wrapper = await mounted();
-      expect(wrapper.find("settings-panel-stub").exists()).toBe(true);
-      expect(wrapper.find("ota-update-stub").exists()).toBe(true);
-      expect(wrapper.find(".settings-toggle").exists()).toBe(false);
-    });
-
-    it("keeps the settings behind a button on a phone, and opens and closes them", async () => {
-      frame();
-      await setWidth(390);
       const wrapper = await mounted();
       expect(wrapper.find("settings-panel-stub").exists()).toBe(false);
       expect(wrapper.find("ota-update-stub").exists()).toBe(false);
-
-      const toggle = wrapper.find(".settings-toggle");
-      expect(toggle.text()).toBe("Settings and firmware");
-      expect(toggle.attributes("aria-expanded")).toBe("false");
-      await toggle.trigger("click");
-      expect(wrapper.find("settings-panel-stub").exists()).toBe(true);
-      expect(wrapper.find("ota-update-stub").exists()).toBe(true);
-      expect(wrapper.find(".settings-toggle").text()).toBe("Hide settings");
-      expect(wrapper.find(".settings-toggle").attributes("aria-expanded")).toBe("true");
-
-      await wrapper.find(".settings-toggle").trigger("click");
-      expect(wrapper.find("settings-panel-stub").exists()).toBe(false);
+      expect(wrapper.find(".settings-toggle").exists()).toBe(false);
     });
 
-    it("keeps adding photos and the albums in view on a phone", async () => {
+    it("keeps the way to the settings small, in the footer", async () => {
       frame();
-      await setWidth(390);
       const wrapper = await mounted();
-      expect(wrapper.find("image-upload-stub").exists()).toBe(true);
-      expect(wrapper.find(".album-gallery").exists()).toBe(true);
+      const link = wrapper.find(".v-footer .settings-link");
+      expect(link.exists()).toBe(true);
+      expect(link.text()).toBe("Settings");
+      expect(link.attributes("to") ?? link.attributes("href")).toMatch(/settings/);
     });
   });
 });

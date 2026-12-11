@@ -52,6 +52,11 @@ const displayWidth = computed(() => appStore.systemInfo.width);
 const displayHeight = computed(() => appStore.systemInfo.height);
 const THUMBNAIL_MAX_DIM = 400;
 
+const hasAiKey = computed(() => {
+  const keys = settingsStore.deviceSettings.aiCredentials;
+  return !!(keys?.openaiApiKey || keys?.googleApiKey);
+});
+
 // The albums a photo can go to, each with whether the frame shows it
 const albumChoices = computed(() =>
   appStore.sortedAlbums.map((album) => ({
@@ -139,9 +144,6 @@ async function processFile(file) {
   sourceCanvas.value.height = img.height;
   const ctx = sourceCanvas.value.getContext("2d");
   ctx.drawImage(img, 0, 0);
-
-  // Switch to processing tab so user can adjust settings
-  settingsStore.activeSettingsTab = "processing";
 }
 
 function loadImage(file) {
@@ -324,8 +326,6 @@ function resetUpload() {
   if (fileInput.value) {
     fileInput.value.value = "";
   }
-  // Switch back to general tab after upload/cancel
-  settingsStore.activeSettingsTab = "general";
 }
 
 // AI Generation Logic
@@ -425,7 +425,6 @@ function openAiDialog() {
 
   if (!openaiKey && !googleKey) {
     showMessage("Please configure an API Key in Settings > AI Generation first.", "error");
-    settingsStore.activeSettingsTab = "ai";
     return;
   }
 
@@ -664,15 +663,18 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         <p v-if="canSaveToAlbum" class="text-body-2 text-medium-emphasis">
           Choose several photos to add them all at once
         </p>
-        <div class="my-3 d-flex align-center" style="width: 100%">
-          <v-divider />
-          <span class="mx-2 text-medium-emphasis text-caption">OR</span>
-          <v-divider />
-        </div>
-        <v-btn color="primary" variant="tonal" @click.stop="openAiDialog">
-          <v-icon icon="mdi-magic-staff" start />
-          Generate with AI
-        </v-btn>
+        <!-- Needs an API key from the Settings page: not offered to someone who has none -->
+        <template v-if="hasAiKey">
+          <div class="my-3 d-flex align-center" style="width: 100%">
+            <v-divider />
+            <span class="mx-2 text-medium-emphasis text-caption">OR</span>
+            <v-divider />
+          </div>
+          <v-btn color="primary" variant="tonal" @click.stop="openAiDialog">
+            <v-icon icon="mdi-magic-staff" start />
+            Generate with AI
+          </v-btn>
+        </template>
       </v-sheet>
 
       <!-- Preview Area with Processing. In wide-edit mode the processing
@@ -700,6 +702,23 @@ onUnmounted(() => syncStore.setEditorBusy(false));
             @preset-change="onPresetChange"
           />
         </div>
+
+        <!-- The style presets and the sliders live here, with the photo they
+             change: the Settings page is not where a photo is adjusted -->
+        <v-expansion-panels v-else variant="accordion" class="mt-4 adjust-photo">
+          <v-expansion-panel>
+            <v-expansion-panel-title>Photo style and adjustments</v-expansion-panel-title>
+            <v-expansion-panel-text>
+              <ProcessingControls
+                :params="settingsStore.params"
+                :preset="settingsStore.preset"
+                @update:params="onParamsUpdate"
+                @update:preset="settingsStore.preset = $event"
+                @preset-change="onPresetChange"
+              />
+            </v-expansion-panel-text>
+          </v-expansion-panel>
+        </v-expansion-panels>
       </div>
 
       <!-- Several photos added at once, each with its progress -->

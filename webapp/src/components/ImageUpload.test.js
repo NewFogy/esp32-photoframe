@@ -126,11 +126,20 @@ describe("storage gauge", () => {
 });
 
 describe("uploading", () => {
-  it("opens the photo in the editor and the processing settings", async () => {
-    const { wrapper, settings } = await mounted();
+  it("opens the photo in the editor, with its style and adjustments beside it, not on the Settings page", async () => {
+    const { wrapper } = await mounted();
     await choosePhoto(wrapper);
     expect(wrapper.find(".image-processing").exists()).toBe(true);
-    expect(settings.activeSettingsTab).toBe("processing");
+    const adjust = wrapper.find(".adjust-photo");
+    expect(adjust.exists()).toBe(true);
+    expect(adjust.text()).toContain("Photo style and adjustments");
+    // Behind the title until it is wanted
+    expect(wrapper.find(".adjust-photo .v-expansion-panel--active").exists()).toBe(false);
+  });
+
+  it("has no photo style box before a photo is chosen", async () => {
+    const { wrapper } = await mounted();
+    expect(wrapper.find(".adjust-photo").exists()).toBe(false);
   });
 
   it("processes at the panel's size with the preview's layout and stores it in the album", async () => {
@@ -169,7 +178,6 @@ describe("uploading", () => {
     expect(fetch.to("GET /api/images")[0].query).toEqual({ album: "Trips & Hikes" });
     expect(fetch.to("GET /api/system-info")).toHaveLength(1);
     expect(wrapper.find(".image-processing").exists()).toBe(false);
-    expect(settings.activeSettingsTab).toBe("general");
   });
 
   it("Display sends it to the panel and keeps the editor open", async () => {
@@ -478,6 +486,7 @@ describe("AI generation", () => {
   async function generate(routes, keys, systemInfo = STORAGE) {
     const ctx = await mounted(routes, systemInfo);
     Object.assign(ctx.settings.deviceSettings.aiCredentials, keys);
+    await vi.advanceTimersByTimeAsync(0);
     await button(ctx.wrapper, "Generate with AI").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     const setup = ctx.wrapper.vm.$.setupState;
@@ -487,16 +496,26 @@ describe("AI generation", () => {
     return { ...ctx, setup };
   }
 
-  it("sends a user without keys to the AI tab", async () => {
+  it("does not offer AI generation to someone with no key, and says where to get it if asked", async () => {
+    const { wrapper } = await mounted();
+    expect(button(wrapper, "Generate with AI")).toBeUndefined();
+    expect(wrapper.text()).not.toContain("Generate with AI");
+    wrapper.vm.$.setupState.openAiDialog();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).toContain("Please configure an API Key in Settings > AI Generation");
+  });
+
+  it("offers it as soon as a key is set", async () => {
     const { wrapper, settings } = await mounted();
-    await button(wrapper, "Generate with AI").trigger("click");
-    expect(snackbar()).toContain("Please configure an API Key");
-    expect(settings.activeSettingsTab).toBe("ai");
+    settings.deviceSettings.aiCredentials.openaiApiKey = "sk";
+    await vi.advanceTimersByTimeAsync(0);
+    expect(button(wrapper, "Generate with AI")).toBeDefined();
   });
 
   it("offers only the providers that have a key, OpenAI first", async () => {
     const { wrapper, settings } = await mounted();
     settings.deviceSettings.aiCredentials.googleApiKey = "g";
+    await vi.advanceTimersByTimeAsync(0);
     await button(wrapper, "Generate with AI").trigger("click");
     const setup = wrapper.vm.$.setupState;
     expect(setup.aiProviderOptions).toEqual([{ title: "Google Gemini", value: 1 }]);
