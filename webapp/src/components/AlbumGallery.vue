@@ -98,7 +98,8 @@ function getThumbnailUrl(image) {
       <!-- Album List -->
       <div class="d-flex align-center mb-2">
         <span class="text-body-2 text-grey">
-          ✓ = Enabled for auto-rotation • Click album name to view images
+          Tick an album to put it on display: its photos rotate on the frame. The others stay in
+          storage. Click an album's name to see its photos.
         </span>
         <v-spacer />
         <v-btn color="primary" size="small" @click="newAlbumDialog = true">
@@ -119,12 +120,18 @@ function getThumbnailUrl(image) {
             color="primary"
             hide-details
             density="compact"
+            :aria-label="`Put ${album.name} on display`"
             @click.stop
             @update:model-value="appStore.toggleAlbumEnabled(album.name, $event)"
           />
           <span class="album-name" @click="appStore.selectAlbum(album.name)">
             {{ album.name }}
           </span>
+          <span
+            class="album-status text-caption ml-1"
+            :class="album.enabled ? 'text-success' : 'text-grey'"
+            >{{ album.enabled ? "On display" : "Storage" }}</span
+          >
           <v-btn
             v-if="album.name !== 'Default'"
             icon

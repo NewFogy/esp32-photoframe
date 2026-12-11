@@ -42,6 +42,24 @@ describe("AlbumGallery", () => {
     expect(chips[1].findAll("button")).toHaveLength(1);
   });
 
+  it("says which albums are on display and which are in storage", async () => {
+    const { wrapper } = mounted();
+    await flushPromises();
+    const chips = wrapper.findAll(".album-chip");
+    expect(chips.map((c) => c.find(".album-status").text())).toEqual(["On display", "Storage"]);
+    expect(wrapper.text()).toContain("Tick an album to put it on display");
+  });
+
+  it("names each tick box for what it does", async () => {
+    const { wrapper } = mounted();
+    await flushPromises();
+    const boxes = wrapper.findAll(".album-chip input[type=checkbox]");
+    expect(boxes.map((b) => b.attributes("aria-label"))).toEqual([
+      "Put Default on display",
+      "Put Trips & Hikes on display",
+    ]);
+  });
+
   it("loads thumbnails by album/name, URL-encoded", async () => {
     const { wrapper } = mounted();
     await flushPromises();
