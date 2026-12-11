@@ -4,6 +4,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "GUI_BMPfile.h"
@@ -22,10 +23,12 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "image_pick.h"
 #include "nvs.h"
+#include "panel_guard.h"
 #include "storage.h"
 #include "utils.h"
 #include "zlib.h"
@@ -57,6 +60,83 @@ static char last_displayed_image[256] = {0};  // Internal state: last displayed 
 
 static uint8_t *epd_image_buffer = NULL;
 static uint32_t image_buffer_size;
+
+// The panel's refresh limits (panel_guard.h): 180 s between refreshes, and a
+// refresh at least every 24 h. The time of the last refresh is kept in NVS so
+// a restart or a power cut does not forget it. The state is read and written
+// with the display mutex held.
+#define NVS_LAST_REFRESH_KEY "last_refresh"
+static panel_guard_t refresh_guard;
+
+static int64_t uptime_sec(void)
+{
+    return esp_timer_get_time() / 1000000;
+}
+
+static void load_last_refresh(void)
+{
+    nvs_handle_t nvs_handle;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &nvs_handle) == ESP_OK) {
+        int64_t stored = 0;
+        if (nvs_get_i64(nvs_handle, NVS_LAST_REFRESH_KEY, &stored) == ESP_OK && stored > 0) {
+            refresh_guard.last_epoch = (time_t) stored;
+        }
+        nvs_close(nvs_handle);
+    }
+}
+
+// Remember that the panel was just refreshed. Called once per refresh, so at
+// most once every 180 s, which is also how often this writes flash.
+static void note_refresh_locked(void)
+{
+    panel_guard_note_refresh(&refresh_guard, time(NULL), uptime_sec());
+
+    nvs_handle_t nvs_handle;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &nvs_handle) == ESP_OK) {
+        nvs_set_i64(nvs_handle, NVS_LAST_REFRESH_KEY, (int64_t) refresh_guard.last_epoch);
+        nvs_commit(nvs_handle);
+        nvs_close(nvs_handle);
+    }
+}
+
+// True, with a log line, when the panel may not be refreshed yet. Called with
+// the display mutex held, before any work is spent on the picture.
+static bool refresh_refused(const char *what)
+{
+    int wait = panel_guard_wait_sec(&refresh_guard, time(NULL), uptime_sec());
+    if (wait <= 0) {
+        return false;
+    }
+    ESP_LOGW(TAG, "Not %s: the panel was refreshed recently and may refresh again in %d s", what,
+             wait);
+    return true;
+}
+
+int display_manager_refresh_wait_sec(void)
+{
+    // A refresh in progress means the panel was just refreshed (or is about to be)
+    if (!display_mutex || xSemaphoreTake(display_mutex, 0) != pdTRUE) {
+        return PANEL_GUARD_MIN_GAP_SEC;
+    }
+    int wait = panel_guard_wait_sec(&refresh_guard, time(NULL), uptime_sec());
+    xSemaphoreGive(display_mutex);
+    return wait;
+}
+
+void display_manager_note_refresh_locked(void)
+{
+    note_refresh_locked();
+}
+
+void display_manager_note_refresh(void)
+{
+    if (!display_mutex || xSemaphoreTake(display_mutex, pdMS_TO_TICKS(5000)) != pdTRUE) {
+        ESP_LOGW(TAG, "Could not record the panel refresh time");
+        return;
+    }
+    note_refresh_locked();
+    xSemaphoreGive(display_mutex);
+}
 
 // Load last displayed image from NVS
 static void load_last_displayed_image(void)
@@ -113,6 +193,8 @@ esp_err_t display_manager_init(void)
         ESP_LOGE(TAG, "Failed to create display mutex");
         return ESP_FAIL;
     }
+
+    load_last_refresh();
 
     // epaper_port_init() is now called by board_hal_init()
 
@@ -260,6 +342,11 @@ esp_err_t display_manager_show_image(const char *filename)
         return ESP_ERR_TIMEOUT;
     }
 
+    if (refresh_refused("displaying the image")) {
+        xSemaphoreGive(display_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+
     // Expect absolute path from caller
     ESP_LOGI(TAG, "Displaying image: %s", filename);
     ESP_LOGI(TAG, "Free heap before display: %lu bytes", esp_get_free_heap_size());
@@ -320,6 +407,7 @@ esp_err_t display_manager_show_image(const char *filename)
 
     ESP_LOGI(TAG, "Calling epaper_display...");
     epaper_display(epd_image_buffer);
+    note_refresh_locked();
     ESP_LOGI(TAG, "epaper_display returned successfully");
 
     ESP_LOGI(TAG, "E-paper display update complete");
@@ -347,6 +435,11 @@ esp_err_t display_manager_show_rgb_buffer(const uint8_t *rgb_buffer, int width, 
         return ESP_ERR_TIMEOUT;
     }
 
+    if (refresh_refused("displaying the picture")) {
+        xSemaphoreGive(display_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+
     ESP_LOGI(TAG, "Displaying RGB buffer: %dx%d", width, height);
     ESP_LOGI(TAG, "Free heap before display: %lu bytes", esp_get_free_heap_size());
 
@@ -370,6 +463,7 @@ esp_err_t display_manager_show_rgb_buffer(const uint8_t *rgb_buffer, int width, 
 
     ESP_LOGI(TAG, "Calling epaper_display...");
     epaper_display(epd_image_buffer);
+    note_refresh_locked();
     ESP_LOGI(TAG, "epaper_display returned successfully");
 
     ESP_LOGI(TAG, "E-paper display update complete");
@@ -389,6 +483,11 @@ esp_err_t display_manager_begin_rgb_stream(void)
     if (xSemaphoreTake(display_mutex, pdMS_TO_TICKS(DISPLAY_LOCK_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to acquire display mutex");
         return ESP_FAIL;
+    }
+
+    if (refresh_refused("starting the picture")) {
+        xSemaphoreGive(display_mutex);
+        return ESP_ERR_INVALID_STATE;
     }
 
     ESP_LOGI(TAG, "Beginning streamed RGB display");
@@ -556,6 +655,7 @@ esp_err_t display_manager_end_rgb_stream(bool show, const display_publish_t *pub
 
         ESP_LOGI(TAG, "Starting e-paper display update (this takes ~30 seconds)");
         epaper_display(epd_image_buffer);
+        note_refresh_locked();
         ESP_LOGI(TAG, "E-paper display update complete");
 
         if (record) {
@@ -581,8 +681,14 @@ esp_err_t display_manager_clear(void)
         return ESP_FAIL;
     }
 
+    if (refresh_refused("clearing the panel")) {
+        xSemaphoreGive(display_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+
     epaper_clear(epd_image_buffer, EPD_7IN3E_WHITE);
     epaper_display(epd_image_buffer);
+    note_refresh_locked();
 
     // Remove the current image link so API returns 404
     unlink(CURRENT_IMAGE_LINK);
@@ -598,6 +704,11 @@ esp_err_t display_manager_show_calibration(void)
     if (xSemaphoreTake(display_mutex, pdMS_TO_TICKS(DISPLAY_LOCK_TIMEOUT_MS)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to acquire display mutex for calibration");
         return ESP_FAIL;
+    }
+
+    if (refresh_refused("showing the calibration pattern")) {
+        xSemaphoreGive(display_mutex);
+        return ESP_ERR_INVALID_STATE;
     }
 
     ESP_LOGI(TAG, "Displaying calibration pattern");
@@ -616,6 +727,7 @@ esp_err_t display_manager_show_calibration(void)
 
     // Display the buffer
     epaper_display(epd_image_buffer);
+    note_refresh_locked();
 
     xSemaphoreGive(display_mutex);
 

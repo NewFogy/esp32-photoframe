@@ -191,6 +191,7 @@ static bool display_wifi_rejected_screen(void)
         return false;
     }
     splash_screen_display_wifi_rejected();
+    display_manager_note_refresh_locked();
     display_manager_unlock();
     set_wifi_rejected_screen_shown(true);
     config_manager_set_image_etag("");

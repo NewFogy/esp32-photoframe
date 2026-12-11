@@ -21,6 +21,7 @@
 #include "config.h"
 #include "config_manager.h"
 #include "debug_log.h"
+#include "display_manager.h"
 #include "ha_integration.h"
 #include "network_backoff.h"
 #include "periodic_tasks.h"
@@ -131,6 +132,10 @@ static void rotation_timer_task(void *arg)
 
                 // Schedule next rotation
                 int seconds_until_next = get_seconds_until_next_wakeup();
+                int panel_wait = display_manager_refresh_wait_sec();
+                if (seconds_until_next < panel_wait) {
+                    seconds_until_next = panel_wait;
+                }
 
                 next_rotation_time = esp_timer_get_time() + (seconds_until_next * 1000000LL);
                 ESP_LOGI(TAG, "Next rotation scheduled in %d seconds (%s)", seconds_until_next,
@@ -446,6 +451,15 @@ void power_manager_enter_sleep(void)
         int n = config_manager_get_compiled_cron_rules(rules, MAX_CRON_RULES);
         wake_seconds = wake_policy_sleep_seconds(now, wake_seconds, network_failures,
                                                  &network_retry_after, rules, n);
+
+        // Never wake for a refresh the panel has to refuse: the panel needs
+        // 180 s between refreshes (panel_guard.h)
+        int panel_wait = display_manager_refresh_wait_sec();
+        if (wake_seconds < panel_wait) {
+            ESP_LOGI(TAG, "Waking in %d s, not %d s: the panel was refreshed recently", panel_wait,
+                     wake_seconds);
+            wake_seconds = panel_wait;
+        }
 
         ESP_LOGI(TAG, "Auto-rotate enabled, setting timer wake-up for %d seconds (%s)",
                  wake_seconds, "cron");

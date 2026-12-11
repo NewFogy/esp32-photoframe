@@ -5,6 +5,7 @@
 #include <zlib.h>
 
 #include "board_hal.h"
+#include "display_manager.h"
 #include "display_type.h"
 #include "epaper.h"
 #include "esp_heap_caps.h"
@@ -240,6 +241,7 @@ esp_err_t splash_screen_display(void)
     // Display on e-paper
     ESP_LOGI(TAG, "Displaying splash screen");
     epaper_display(epd_buffer);
+    display_manager_note_refresh();
 
     heap_caps_free(epd_buffer);
     ESP_LOGI(TAG, "Splash screen displayed successfully");
@@ -302,6 +304,7 @@ esp_err_t splash_screen_display_setup_complete(const char *hostname)
 
     ESP_LOGI(TAG, "Displaying setup complete screen");
     epaper_display(epd_buffer);
+    display_manager_note_refresh();
 
     heap_caps_free(epd_buffer);
     ESP_LOGI(TAG, "Setup complete screen displayed successfully");

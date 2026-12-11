@@ -1169,6 +1169,18 @@ const char *rotation_trigger_name(rotation_trigger_t trigger)
 
 esp_err_t trigger_image_rotation(rotation_trigger_t trigger)
 {
+    // The panel may not be refreshed again yet (panel_guard.h). Skip before
+    // fetching or decoding anything: display_manager would refuse the picture
+    // and a download would be thrown away. This is not a failure: nothing was
+    // asked of the network, so it must not count against the network backoff,
+    // and the next scheduled slot is already at least the minimum gap away.
+    int cooling = display_manager_refresh_wait_sec();
+    if (cooling > 0) {
+        ESP_LOGW(TAG, "Skipping the %s rotation: the panel was refreshed recently (%d s to go)",
+                 rotation_trigger_name(trigger), cooling);
+        return ESP_OK;
+    }
+
     rotation_mode_t rotation_mode = config_manager_get_rotation_mode();
     esp_err_t result = ESP_OK;
 

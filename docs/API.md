@@ -379,6 +379,8 @@ Repeats the trust decision described under **TLS certificate pinning** for the c
 
 ## Image Display
 
+**Refresh limit.** The panel is refreshed at most once every 180 seconds, as its vendor requires. `POST /api/display`, `POST /api/display-image`, `POST /api/rotate` and `POST /api/calibration/display` answer `429 Too Many Requests` with a `Retry-After` header (seconds) and a plain-text message while the panel is too recent to refresh, before any request body is read, so nothing is uploaded and lost. Scheduled rotations and button presses that come too soon are skipped, and the frame sleeps until the panel may be refreshed.
+
 ### `POST /api/display`
 
 Display a specific image from storage.

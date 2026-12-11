@@ -19,6 +19,17 @@ bool display_manager_is_busy(void);
 esp_err_t display_manager_lock(void);
 void display_manager_unlock(void);
 void display_manager_rotate_from_storage(void);
+
+// The panel may be refreshed at most every 180 s (panel_guard.h). Seconds
+// until it may be refreshed again; 0 means now. display_manager refuses a
+// refresh sooner than that with ESP_ERR_INVALID_STATE, so ask first where a
+// refusal would lose work (an upload, a download) or must be explained.
+int display_manager_refresh_wait_sec(void);
+// Record a panel refresh made outside display_manager (the splash screens).
+// The _locked variant is for a caller that holds display_manager_lock().
+void display_manager_note_refresh(void);
+void display_manager_note_refresh_locked(void);
+
 const char *display_manager_get_current_image(void);
 void display_manager_initialize_paint(void);
 

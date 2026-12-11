@@ -510,6 +510,28 @@ static esp_err_t receive_raw_body(httpd_req_t *req, const char *dest_path)
     return ESP_OK;
 }
 
+// Answer 429 when the panel was refreshed too recently to be refreshed again
+// (panel_guard.h: 180 s). Asked at the start of a request that would refresh
+// the panel, before a body is read: an upload that display_manager then
+// refused would be thrown away. Returns true when the request was answered.
+static bool refuse_while_panel_cools(httpd_req_t *req)
+{
+    int wait = display_manager_refresh_wait_sec();
+    if (wait <= 0) {
+        return false;
+    }
+    ESP_LOGW(TAG, "Panel refreshed recently, refusing for %d s", wait);
+    char retry_after[12];
+    snprintf(retry_after, sizeof(retry_after), "%d", wait);
+    char message[96];
+    snprintf(message, sizeof(message),
+             "The panel was refreshed a moment ago. Try again in %d seconds.", wait);
+    httpd_resp_set_status(req, "429 Too Many Requests");
+    httpd_resp_set_hdr(req, "Retry-After", retry_after);
+    httpd_resp_sendstr(req, message);
+    return true;
+}
+
 static esp_err_t display_image_direct_handler(httpd_req_t *req)
 {
     if (!system_ready) {
@@ -519,6 +541,10 @@ static esp_err_t display_image_direct_handler(httpd_req_t *req)
     }
 
     power_manager_reset_sleep_timer();
+
+    if (refuse_while_panel_cools(req)) {
+        return ESP_FAIL;
+    }
 
     // Check if display is already busy
     if (display_manager_is_busy()) {
@@ -858,6 +884,10 @@ static esp_err_t display_image_handler(httpd_req_t *req)
 
     power_manager_reset_sleep_timer();
 
+    if (refuse_while_panel_cools(req)) {
+        return ESP_FAIL;
+    }
+
     // Check if display is already busy
     if (display_manager_is_busy()) {
         ESP_LOGW(TAG, "Display is busy, rejecting request");
@@ -1079,6 +1109,10 @@ static esp_err_t rotate_handler(httpd_req_t *req)
     ESP_LOGI(TAG, "Manual rotation triggered via API");
 
     power_manager_reset_sleep_timer();
+
+    if (refuse_while_panel_cools(req)) {
+        return ESP_FAIL;
+    }
 
     // Synchronous rotation as requested by maintainer
     esp_err_t rotated = trigger_image_rotation(ROTATION_TRIGGER_API);
@@ -2063,6 +2097,10 @@ static esp_err_t factory_reset_handler(httpd_req_t *req)
 static esp_err_t display_calibration_handler(httpd_req_t *req)
 {
     ESP_LOGI(TAG, "Displaying calibration pattern on e-paper");
+
+    if (refuse_while_panel_cools(req)) {
+        return ESP_FAIL;
+    }
 
     // Generate and display calibration pattern dynamically
     esp_err_t ret = display_manager_show_calibration();
