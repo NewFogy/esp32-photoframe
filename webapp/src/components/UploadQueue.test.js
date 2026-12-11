@@ -97,9 +97,22 @@ describe("UploadQueue", () => {
     expect(wrapper.text()).not.toContain("Default is in storage");
   });
 
-  it("says nothing about albums that are on display, or photos already saved", async () => {
+  it("keeps saying so after the photos are saved to an album in storage", async () => {
     const { wrapper } = mountedWith([{ ...item(1, "a.jpg", "saved"), album: "Holiday" }]);
     useAppStore().albums = [{ name: "Holiday", enabled: false }];
+    await flushPromises();
+    expect(wrapper.text()).toContain("Holiday is in storage");
+  });
+
+  it("says nothing about albums that are on display, or photos that failed", async () => {
+    const { wrapper } = mountedWith([
+      { ...item(1, "a.jpg", "saved"), album: "Default" },
+      { ...item(2, "b.jpg", "failed", "no"), album: "Holiday" },
+    ]);
+    useAppStore().albums = [
+      { name: "Default", enabled: true },
+      { name: "Holiday", enabled: false },
+    ];
     await flushPromises();
     expect(wrapper.text()).not.toContain("in storage");
   });

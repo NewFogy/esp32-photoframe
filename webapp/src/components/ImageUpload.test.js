@@ -323,6 +323,46 @@ describe("uploading", () => {
       expect(wrapper.find(".image-processing").exists()).toBe(true);
     });
 
+    it("asks which album before the photos are chosen, and says what each does", async () => {
+      const { wrapper, app } = await mounted();
+      app.albums = [
+        { name: "Default", enabled: true },
+        { name: "Trips & Hikes", enabled: false },
+      ];
+      await vi.advanceTimersByTimeAsync(0);
+      const choice = wrapper.find(".album-choice");
+      expect(choice.exists()).toBe(true);
+      expect(choice.text()).toContain("Add photos to album");
+      expect(wrapper.text()).toContain("On display is shown on the frame");
+      // The choice is the one the batch is sent to
+      expect(choice.text()).toContain("Trips & Hikes (Storage)");
+    });
+
+    it("sends the batch to the album chosen in that box", async () => {
+      const { wrapper, app } = await mounted();
+      app.albums = [
+        { name: "Default", enabled: true },
+        { name: "Holiday", enabled: true },
+      ];
+      app.selectedAlbum = "Holiday";
+      const uploads = useUploadsStore();
+      uploads.enqueue = vi.fn();
+      await chooseMany(wrapper, ["a.jpg", "b.jpg"]);
+      expect(uploads.enqueue).toHaveBeenCalled();
+      expect(app.selectedAlbum).toBe("Holiday");
+    });
+
+    it("has no album box on a frame without storage, or while a photo is being edited", async () => {
+      const bare = await mounted({}, { ...STORAGE, sdcard_inserted: false });
+      expect(bare.wrapper.find(".album-choice").exists()).toBe(false);
+      bare.wrapper.unmount();
+
+      const { wrapper } = await mounted();
+      expect(wrapper.find(".album-choice").exists()).toBe(true);
+      await choosePhoto(wrapper);
+      expect(wrapper.find(".album-choice").exists()).toBe(false);
+    });
+
     it("says several photos need an SD card on a frame without storage", async () => {
       const { wrapper } = await mounted({}, { ...STORAGE, sdcard_inserted: false });
       const uploads = useUploadsStore();
@@ -356,6 +396,39 @@ describe("uploading", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(wrapper.find(".image-processing").exists()).toBe(true);
     expect(snackbar()).toContain("Could not reach the frame");
+  });
+
+  it("gives the upload a time limit, so a silent frame cannot hold the sync open", async () => {
+    const { wrapper, fetch } = await mounted();
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/upload"),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("says the frame was too slow when the time limit runs out", async () => {
+    const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    const { wrapper } = await mounted({ "POST /api/upload": timeout });
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).toContain("took too long to answer");
+  });
+
+  it("does not blame the frame when the photo itself could not be prepared", async () => {
+    lib.processImage.mockImplementationOnce(() => {
+      throw new Error("out of memory");
+    });
+    const { wrapper, fetch } = await mounted();
+    await choosePhoto(wrapper);
+    await button(wrapper, "Upload").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(snackbar()).toContain("could not be prepared");
+    expect(snackbar()).not.toContain("Could not reach the frame");
+    expect(fetch.to("POST /api/upload")).toHaveLength(0);
   });
 
   it("names the HTTP status when the frame gives no reason", async () => {

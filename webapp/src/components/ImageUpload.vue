@@ -7,6 +7,7 @@ import { IDENTITY, orientCanvas } from "../utils/orientation";
 import ProcessingControls from "./ProcessingControls.vue";
 import { wideEdit } from "../utils/uiPrefs";
 import { uploadBaseName } from "../utils/uploadName";
+import { UPLOAD_TIMEOUT_MS, isTimeout, timeoutSignal } from "../utils/photoPipeline";
 
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
@@ -51,6 +52,14 @@ const displayWidth = computed(() => appStore.systemInfo.width);
 const displayHeight = computed(() => appStore.systemInfo.height);
 const THUMBNAIL_MAX_DIM = 400;
 
+// The albums a photo can go to, each with whether the frame shows it
+const albumChoices = computed(() =>
+  appStore.sortedAlbums.map((album) => ({
+    title: `${album.name} (${album.enabled ? "On display" : "Storage"})`,
+    value: album.name,
+  }))
+);
+
 const canSaveToAlbum = computed(() => {
   return appStore.systemInfo.sdcard_inserted || appStore.systemInfo.has_flash_storage;
 });
@@ -90,7 +99,7 @@ async function onFileSelected(event) {
 
   // The frame is about to put its picture back and sleep: a photo added now
   // would go to a frame that is going away
-  if (syncStore.ending || syncStore.done) {
+  if (syncStore.ending || syncStore.done || syncStore.endInFlight) {
     showMessage(
       "The sync is ending. Press the frame's wake button to start another, then add photos.",
       "error"
@@ -149,6 +158,9 @@ async function uploadImage(mode = "upload") {
 
   uploading.value = true;
   uploadProgress.value = 0;
+  // Set once the photo is ready and on its way: an error before that is the
+  // photo's or the phone's, not the frame's
+  let sending = false;
 
   try {
     // Get processing parameters
@@ -250,9 +262,13 @@ async function uploadImage(mode = "upload") {
       ? "/api/display-image"
       : `/api/upload?album=${encodeURIComponent(appStore.selectedAlbum)}`;
 
+    sending = true;
     const response = await fetch(uploadUrl, {
       method: "POST",
       body: formData,
+      // A frame that dropped off Wi-Fi mid-upload never answers: without a limit
+      // the page would stay busy for ever and hold the sync open
+      signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
     });
 
     if (response.ok) {
@@ -281,8 +297,20 @@ async function uploadImage(mode = "upload") {
     }
   } catch (error) {
     console.error("Upload failed:", error);
-    // A sleeping frame or a dropped Wi-Fi link ends up here
-    showMessage("Could not reach the frame. Check that it is awake and try again.", "error");
+    if (!sending) {
+      showMessage(
+        "This photo could not be prepared. Try a smaller photo, or close other tabs and try again.",
+        "error"
+      );
+    } else if (isTimeout(error)) {
+      showMessage(
+        "The frame took too long to answer. Check that it is awake and try again.",
+        "error"
+      );
+    } else {
+      // A sleeping frame or a dropped Wi-Fi link ends up here
+      showMessage("Could not reach the frame. Check that it is awake and try again.", "error");
+    }
   } finally {
     uploading.value = false;
   }
@@ -592,6 +620,22 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         @change="onFileSelected"
       />
 
+      <!-- Where the photos go: asked before they are chosen, since several are
+           sent at once with no editor to ask in. Not an alert's v-if chain. -->
+      <v-select
+        v-if="canSaveToAlbum && !showPreview && !appStore.systemInfoFailed"
+        v-model="appStore.selectedAlbum"
+        :items="albumChoices"
+        item-title="title"
+        item-value="value"
+        label="Add photos to album"
+        hint="An album that is On display is shown on the frame; one in Storage is only kept"
+        persistent-hint
+        variant="outlined"
+        density="compact"
+        class="mb-4 album-choice"
+      />
+
       <!-- The frame's details did not load: where photos can go is not known -->
       <v-alert v-if="appStore.systemInfoFailed && !showPreview" type="warning" variant="tonal">
         Could not read the frame's details, so photos cannot be added yet. Trying again.
@@ -662,7 +706,7 @@ onUnmounted(() => syncStore.setEditorBusy(false));
       <UploadQueue class="mt-4" />
     </v-card-text>
 
-    <v-card-actions v-if="showPreview" class="px-4 pb-4">
+    <v-card-actions v-if="showPreview" class="px-4 pb-4 flex-wrap" style="gap: 8px">
       <v-btn variant="text" @click="resetUpload"> Cancel </v-btn>
       <v-spacer />
       <v-select
@@ -673,7 +717,7 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         variant="outlined"
         density="compact"
         hide-details
-        style="max-width: 200px"
+        style="max-width: 200px; min-width: 140px"
         class="mr-2"
       />
       <v-btn

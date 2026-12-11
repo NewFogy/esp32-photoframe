@@ -67,6 +67,19 @@ describe("preparePhoto", () => {
     expect(prepared.thumbnailBlob.type).toBe("image/jpeg");
   });
 
+  it("uses the framing the settings ask for: fit on black, not always cover on white", async () => {
+    const processor = fakeProcessor();
+    await preparePhoto(
+      { name: "a.jpg" },
+      { ...CTX(processor), scaleMode: "fit", backgroundColor: "black" },
+      { decode: vi.fn(async () => document.createElement("canvas")), now: 1 }
+    );
+    expect(processor.processImage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ scaleMode: "fit", backgroundColor: "black" })
+    );
+  });
+
   it("passes the grayscale flag to a grayscale panel", async () => {
     const processor = fakeProcessor();
     await preparePhoto(
@@ -257,6 +270,23 @@ describe("uploadPrepared", () => {
     await expect(uploadPrepared(prepared(), "A", hang, 20)).rejects.toThrow(
       "The frame took too long to answer"
     );
+  });
+
+  it("still has a limit in a browser without AbortSignal.timeout (Safari before 16)", async () => {
+    vi.stubGlobal("AbortSignal", {}); // no static timeout()
+    try {
+      const hang = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener("abort", () => reject(init.signal.reason ?? init.signal));
+          })
+      );
+      await expect(uploadPrepared(prepared(), "A", hang, 20)).rejects.toThrow(
+        "The frame took too long to answer"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says the frame could not be reached on a network failure", async () => {

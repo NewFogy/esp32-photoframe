@@ -66,6 +66,9 @@ export const useUploadsStore = defineStore("uploads", () => {
       orientation: settings.appliedOrientation,
       palette,
       params: Object.fromEntries(PARAM_KEYS.map((key) => [key, settings.params[key]])),
+      // The framing the frame's settings ask for, as in the editor
+      scaleMode: settings.params.scaleMode === "fit" ? "fit" : "cover",
+      backgroundColor: settings.params.backgroundColor === "black" ? "black" : "white",
       grayscale: app.isGrayscale,
     };
   }

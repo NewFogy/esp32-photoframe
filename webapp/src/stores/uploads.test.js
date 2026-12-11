@@ -48,6 +48,30 @@ afterEach(() => {
 });
 
 describe("uploads store", () => {
+  it("dithers with the framing the frame's settings ask for", async () => {
+    const { uploads, settings } = setup();
+    settings.params.scaleMode = "fit";
+    settings.params.backgroundColor = "black";
+    uploads.enqueue([file("a.jpg")]);
+    await uploads.whenIdle();
+    expect(pipeline.preparePhoto.mock.calls[0][1]).toMatchObject({
+      scaleMode: "fit",
+      backgroundColor: "black",
+    });
+  });
+
+  it("falls back to cover on white for a framing a batch cannot do (custom)", async () => {
+    const { uploads, settings } = setup();
+    settings.params.scaleMode = "custom";
+    delete settings.params.backgroundColor;
+    uploads.enqueue([file("a.jpg")]);
+    await uploads.whenIdle();
+    expect(pipeline.preparePhoto.mock.calls[0][1]).toMatchObject({
+      scaleMode: "cover",
+      backgroundColor: "white",
+    });
+  });
+
   it("prepares and uploads each photo, in order", async () => {
     const { uploads } = setup();
     uploads.enqueue([file("a.jpg"), file("b.jpg")]);

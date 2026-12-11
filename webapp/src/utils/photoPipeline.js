@@ -9,6 +9,22 @@ export const THUMBNAIL_MAX_DIM = 400;
 // The frame stops an upload after 120 s; a little longer than that, then give up
 export const UPLOAD_TIMEOUT_MS = 130000;
 
+// A signal that aborts after ms. AbortSignal.timeout is missing from browsers
+// older than Safari 16, where using it would fail every upload.
+export function timeoutSignal(ms) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+// Whether a fetch error is the timeout above (named differently by each way of making it)
+export function isTimeout(error) {
+  return !!error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
 // An error whose message is already written for the person
 export class PhotoError extends Error {}
 
@@ -68,7 +84,9 @@ export async function describeRefusal(response) {
 }
 
 // ctx: { imageProcessor, displayWidth, displayHeight, orientation, palette,
-//        params, grayscale } as the editor builds them from its stores.
+//        params, grayscale, scaleMode, backgroundColor } as the editor builds
+//        them from its stores. scaleMode is "cover" or "fit" (the editor's
+//        "custom" needs a hand-placed picture, which a batch has no one to do).
 // deps.decode and deps.now are for tests.
 export async function preparePhoto(file, ctx, deps = {}) {
   const decode = deps.decode ?? decodePhoto;
@@ -92,8 +110,8 @@ export async function preparePhoto(file, ctx, deps = {}) {
       palette: ctx.palette,
       params: ctx.params,
       orientation: ctx.orientation,
-      scaleMode: "cover",
-      backgroundColor: "white",
+      scaleMode: ctx.scaleMode ?? "cover",
+      backgroundColor: ctx.backgroundColor ?? "white",
       usePerceivedOutput: false,
     });
 
@@ -143,10 +161,10 @@ export async function uploadPrepared(
       body: form,
       // A frame that dropped off Wi-Fi mid-upload never answers; without a
       // limit the photo would stay "uploading" for ever and hold the sync open
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: timeoutSignal(timeoutMs),
     });
   } catch (error) {
-    if (error && error.name === "TimeoutError") {
+    if (isTimeout(error)) {
       throw new Error("The frame took too long to answer. Check that it is awake and try again.");
     }
     // A sleeping frame or a dropped Wi-Fi link

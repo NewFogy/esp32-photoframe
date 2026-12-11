@@ -23,10 +23,12 @@ const percent = computed(() => (total.value ? Math.round((saved.value / total.va
 const finished = computed(() => total.value > 0 && !working.value);
 
 // Albums the photos in the list are going to that are kept in storage: their
-// photos are saved, but the frame does not show them until the album is on display
+// photos are saved, but the frame does not show them until the album is on
+// display. Said after they are saved too, when it matters most; a photo that
+// failed is not going anywhere
 const storageAlbums = computed(() => {
   const names = new Set(
-    uploads.items.filter((i) => i.state !== "saved" && i.album).map((i) => i.album)
+    uploads.items.filter((i) => i.state !== "failed" && i.album).map((i) => i.album)
   );
   return [...names].filter((name) => app.albums.some((a) => a.name === name && !a.enabled));
 });
