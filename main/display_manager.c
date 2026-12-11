@@ -73,7 +73,7 @@ static uint32_t image_buffer_size;
 // flash copy, written when a refresh starts, is what remains. The state is
 // read and written with the display mutex held.
 #define NVS_LAST_REFRESH_KEY "last_refresh"
-#if !CONFIG_ESP_TIME_FUNCS_USE_RTC_TIMER
+#if defined(ESP_PLATFORM) && !CONFIG_ESP_TIME_FUNCS_USE_RTC_TIMER
 // mono_sec() reads the RTC counter; without it the guard's stamp is 0 for ever and the panel
 // could never be refreshed again after the first refresh
 #error "The panel guard needs CONFIG_ESP_TIME_FUNCS_USE_RTC_TIMER"
