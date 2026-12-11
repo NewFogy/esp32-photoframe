@@ -200,6 +200,22 @@ describe("uploading", () => {
     expect(lib.createEPDGZ).toHaveBeenCalledWith(expect.anything(), { grayscale: true });
   });
 
+  it("does not offer the upload box, and says why, when the frame's details did not load", async () => {
+    const { wrapper, app } = await mounted();
+    expect(wrapper.find(".upload-zone").exists()).toBe(true);
+
+    app.systemInfoFailed = true;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wrapper.find(".upload-zone").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Could not read the frame's details");
+
+    const retry = button(wrapper, "Try now");
+    await retry.trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.systemInfoFailed).toBe(false); // the mocked frame answered
+    expect(wrapper.find(".upload-zone").exists()).toBe(true);
+  });
+
   describe("several photos at once", () => {
     async function chooseMany(wrapper, names) {
       const input = wrapper.find('input[type="file"]');

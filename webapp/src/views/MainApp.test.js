@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MainApp from "./MainApp.vue";
 import { getPreset } from "@aitjcize/epaper-image-convert";
 import { useSettingsStore } from "../stores";
-import { fakeFetch } from "../test/fakeFetch.js";
+import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import { mountApp } from "../test/mount.js";
 
 const INFO = {
@@ -100,6 +100,31 @@ describe("MainApp", () => {
     fetch.reset();
     await vi.advanceTimersByTimeAsync(10000);
     expect(fetch.to("GET /api/sync")).toHaveLength(0);
+  });
+
+  it("keeps asking for the frame's details until they load, then loads the albums", async () => {
+    let busy = true;
+    const { fetch } = frame(INFO, {
+      "GET /api/system-info": () => (busy ? textResponse("busy", 503) : INFO),
+    });
+    const wrapper = await mounted();
+    expect(fetch.to("GET /api/system-info")).toHaveLength(1);
+    expect(wrapper.find(".album-gallery").exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch.to("GET /api/system-info")).toHaveLength(2); // still busy
+
+    busy = false;
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch.to("GET /api/system-info")).toHaveLength(1);
+    expect(fetch.to("GET /api/albums").length).toBeGreaterThanOrEqual(1);
+    expect(wrapper.find(".album-gallery").exists()).toBe(true);
+
+    // Loaded: it stops asking
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(fetch.to("GET /api/system-info")).toHaveLength(0);
   });
 
   it("shows the footer from the frame's info", async () => {

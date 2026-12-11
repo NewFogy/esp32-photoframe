@@ -248,15 +248,23 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
+  // The frame's details (storage, panel) could not be read. Until they are, the
+  // page does not know whether photos can be saved, and must not guess "no".
+  const systemInfoFailed = ref(false);
+
   async function loadSystemInfo() {
     loading.value.systemInfo = true;
     try {
       const response = await fetch(`${API_BASE}/api/system-info`);
       if (response.ok) {
         systemInfo.value = await response.json();
+        systemInfoFailed.value = false;
+      } else {
+        systemInfoFailed.value = true;
       }
     } catch (error) {
       console.error("Failed to load system info:", error);
+      systemInfoFailed.value = true;
     } finally {
       loading.value.systemInfo = false;
     }
@@ -269,6 +277,7 @@ export const useAppStore = defineStore("app", () => {
     images,
     battery,
     systemInfo,
+    systemInfoFailed,
     loading,
     // Getters
     sortedAlbums,

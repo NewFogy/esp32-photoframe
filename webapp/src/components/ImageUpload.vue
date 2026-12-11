@@ -562,9 +562,17 @@ async function generateAiImage() {
         @change="onFileSelected"
       />
 
+      <!-- The frame's details did not load: where photos can go is not known -->
+      <v-alert v-if="appStore.systemInfoFailed && !showPreview" type="warning" variant="tonal">
+        Could not read the frame's details, so photos cannot be added yet. Trying again.
+        <template #append>
+          <v-btn size="small" variant="text" @click="appStore.loadSystemInfo()">Try now</v-btn>
+        </template>
+      </v-alert>
+
       <!-- Upload Area -->
       <v-sheet
-        v-if="!showPreview"
+        v-else-if="!showPreview"
         class="upload-zone d-flex flex-column align-center justify-center pa-8"
         rounded
         border

@@ -30,7 +30,21 @@ onMounted(async () => {
 
   // Refresh battery every 30s
   setInterval(() => appStore.loadBatteryStatus(), 30000);
+
+  // If the frame's details did not load (it was busy, or its Wi-Fi blinked),
+  // keep trying: without them the page cannot tell where photos can go
+  systemInfoRetry = setInterval(async () => {
+    if (!appStore.systemInfoFailed) return;
+    await appStore.loadSystemInfo();
+    if (!appStore.systemInfoFailed) {
+      appStore.loadAlbums();
+      appStore.loadImages(appStore.selectedAlbum);
+    }
+  }, SYSTEM_INFO_RETRY_MS);
 });
+
+const SYSTEM_INFO_RETRY_MS = 5000;
+let systemInfoRetry = null;
 
 // Keep the device awake while the webapp is open and focused.
 // Pause polling when the tab is hidden, and ping immediately on re-focus.
@@ -100,6 +114,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  clearInterval(systemInfoRetry);
   syncStore.stopPolling();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   stopKeepAlive();

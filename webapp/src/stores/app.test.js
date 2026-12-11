@@ -271,6 +271,22 @@ describe("device actions", () => {
     expect(await asleep.store[action]()).toBe(false);
   });
 
+  it("loadSystemInfo notes that the frame's details could not be read, and clears it when they can", async () => {
+    const failed = storeWith({ "GET /api/system-info": textResponse("busy", 503) });
+    expect(failed.store.systemInfoFailed).toBe(false);
+    await failed.store.loadSystemInfo();
+    expect(failed.store.systemInfoFailed).toBe(true);
+
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/system-info": { version: "v9" } }));
+    await failed.store.loadSystemInfo();
+    expect(failed.store.systemInfoFailed).toBe(false);
+
+    setActivePinia(createPinia());
+    const asleep = storeWith({ "GET /api/system-info": new TypeError("Failed to fetch") });
+    await asleep.store.loadSystemInfo();
+    expect(asleep.store.systemInfoFailed).toBe(true);
+  });
+
   it("loadSystemInfo replaces the info and keeps it when the frame fails", async () => {
     const { store } = storeWith({ "GET /api/system-info": { version: "v9", width: 1 } });
     await store.loadSystemInfo();
