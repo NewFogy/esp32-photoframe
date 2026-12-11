@@ -12,6 +12,13 @@ namespace
 {
 
 constexpr time_t kNow = 1'800'000'000;  // a trusted wall-clock time (2027)
+// The vendor's rules, spelled out: the tests below are written in terms of the constants, so
+// these pins are what stop a constant being changed without anyone noticing
+static_assert(PANEL_GUARD_MIN_GAP_SEC == 180, "at most one refresh every 3 minutes");
+static_assert(PANEL_GUARD_MAX_GAP_SEC == 24 * 60 * 60, "at least one refresh every 24 hours");
+static_assert(PANEL_GUARD_MAX_GAP_SEC - PANEL_GUARD_WAKE_MARGIN_SEC == 23 * 60 * 60,
+              "a sleeping frame wakes at 23 hours");
+
 constexpr int kMin = PANEL_GUARD_MIN_GAP_SEC;
 constexpr int kMax = PANEL_GUARD_MAX_GAP_SEC;
 constexpr int kCap = PANEL_GUARD_MAX_GAP_SEC - PANEL_GUARD_WAKE_MARGIN_SEC;  // the longest sleep

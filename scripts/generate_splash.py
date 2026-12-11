@@ -337,7 +337,7 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
 def generate_sync_ready_svg(width: int, height: int) -> tuple:
     """Generate the "add photos" screen shown when the wake button starts a sync:
     one centered QR placeholder (the firmware draws the web address into it),
-    and a warning that the screen holds still for 3 minutes after End Sync.
+    and a warning that the picture comes back 3 minutes after this screen appeared.
     Returns (svg_content, qr_x, qr_y, qr_size)."""
     is_landscape = width > height
     L = LAYOUT["landscape" if is_landscape else "portrait"]
@@ -405,7 +405,7 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
         fill="#e0d0f0">Add Photos</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#e0d0f0" fill-opacity="0.6">Scan the QR code, or open the frame's address in your browser</text>
+        fill="#e0d0f0" fill-opacity="0.6">Scan this code with your phone's camera</text>
 
   <!-- QR code placeholder (white background, firmware fills at runtime) -->
   <rect x="{qr_x - 4}" y="{qr_y_pos - 4}"
@@ -418,7 +418,7 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
         fill="#f5c400"/>
   <text x="{width / 2}" y="{warn_text_y}"
         text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="{warn_size}"
-        fill="#1a0a2a">After End Sync, the screen holds still for 3 minutes.</text>
+        fill="#1a0a2a">The picture comes back 3 minutes after this screen.</text>
 
 </svg>"""
     return svg, qr_x, qr_y_pos, qr_size

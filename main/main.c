@@ -197,9 +197,18 @@ static bool display_wifi_rejected_screen(void)
         ESP_LOGW(TAG, "The panel was refreshed recently; the Wi-Fi rejected screen waits");
         return false;
     }
-    splash_screen_display_wifi_rejected();
+    // Recorded before the 25 s update, as every refresh is: a power cut halfway must not allow
+    // another one at once
     display_manager_note_refresh_locked();
+    esp_err_t drawn = splash_screen_display_wifi_rejected();
+    if (drawn == ESP_OK) {
+        display_manager_note_refresh_locked();
+    }
     display_manager_unlock();
+    if (drawn != ESP_OK) {
+        // Nothing was drawn: it is tried again, not counted as shown
+        return false;
+    }
     set_wifi_rejected_screen_shown(true);
     config_manager_set_image_etag("");
     return true;
@@ -504,9 +513,23 @@ void deep_sleep_wake_main(wakeup_source_t wakeup_src)
     // early-wake check: a wake that came too soon plans its sleep again.)
     if (wakeup_src == WAKEUP_SOURCE_TIMER && power_manager_take_refresh_only_wake()) {
         ESP_LOGI(TAG, "Refresh-only wake: showing the current picture again");
-        display_manager_redisplay_current();
-        power_manager_enter_sleep();
-        // Won't reach here after sleep
+        esp_err_t again = display_manager_try_redisplay();
+        if (again == ESP_ERR_NOT_FOUND) {
+            // Nothing is kept to draw again (a frame that only ever showed what a server sent, or
+            // a setup screen): the panel still needs its refresh. Take the normal way: forget the
+            // server's ETag, so a "not modified" answer cannot leave the old screen up, and go on
+            // to fetch and rotate below.
+            ESP_LOGW(TAG, "Nothing to draw again; fetching a picture instead");
+            config_manager_set_image_etag("");
+        } else {
+            if (again != ESP_OK && again != ESP_ERR_INVALID_STATE && again != ESP_ERR_TIMEOUT) {
+                // It could not be drawn: counted as the refresh, or this wake would come back
+                // every few seconds
+                display_manager_note_refresh();
+            }
+            power_manager_enter_sleep();
+            // Won't reach here after sleep
+        }
     }
 
     // A frame that updates itself needs the network for its daily check, even
@@ -634,9 +657,9 @@ void deep_sleep_wake_main(wakeup_source_t wakeup_src)
     rotation_trigger_t trigger =
         is_button_wake ? ROTATION_TRIGGER_ROTATE_BUTTON : ROTATION_TRIGGER_SCHEDULE;
     esp_err_t rotation = trigger_image_rotation(trigger);
-    if (rotation != ESP_ERR_NOT_FINISHED) {
-        // (A rotation skipped because the panel was refreshed a moment ago
-        // asked nothing of the network: it counts as neither)
+    if (rotation != ESP_ERR_NOT_FINISHED && rotation != ESP_ERR_INVALID_STATE) {
+        // (A rotation skipped because the panel was refreshed a moment ago, or because another
+        // picture was being staged, asked nothing of the network: it counts as neither)
         power_manager_record_network_wake(rotation == ESP_OK);
     }
     // Only crashes count against a firmware on trial, so getting through the

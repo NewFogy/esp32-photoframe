@@ -14,6 +14,7 @@
 #include "splash_data/splash_meta.h"
 #include "utils.h"
 #include "wifi_qr.h"
+#include "work_guard.h"
 
 static const char *TAG = "splash_screen";
 
@@ -178,21 +179,27 @@ static esp_err_t decompress_gzip(const uint8_t *compressed, size_t compressed_si
 
 // Puts a start-up screen on the panel. It waits, under the display lock, until
 // the panel may be refreshed (a frame that was powered off and on again, or a
-// setup that finished quickly, must keep the 3 minute gap too), then records the
-// refresh. A brand-new frame has no refresh on record and draws at once.
-static void splash_present(uint8_t *epd_buffer)
+// setup that finished quickly, must keep the 3 minute gap too), records the
+// refresh when it starts (a power cut halfway must not allow another at once),
+// and counts as work in flight, so sleep does not cut the power during the
+// wait or the update. A brand-new frame has no refresh on record and draws at once.
+// Not drawn, and said so, when the panel stays in someone else's hands.
+static esp_err_t splash_present(uint8_t *epd_buffer)
 {
-    bool locked = display_manager_lock() == ESP_OK;
-    if (locked) {
-        display_manager_wait_for_refresh_window_locked();
+    work_guard_begin();
+    esp_err_t err = display_manager_lock();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "The panel is busy; this screen is not drawn");
+        work_guard_end();
+        return err;
     }
+    display_manager_wait_for_refresh_window_locked();
+    display_manager_note_refresh_locked();
     epaper_display(epd_buffer);
-    if (locked) {
-        display_manager_note_refresh_locked();
-        display_manager_unlock();
-    } else {
-        display_manager_note_refresh();
-    }
+    display_manager_note_refresh_locked();
+    display_manager_unlock();
+    work_guard_end();
+    return ESP_OK;
 }
 
 esp_err_t splash_screen_display(void)
@@ -261,11 +268,13 @@ esp_err_t splash_screen_display(void)
 
     // Display on e-paper
     ESP_LOGI(TAG, "Displaying splash screen");
-    splash_present(epd_buffer);
+    ret = splash_present(epd_buffer);
 
     heap_caps_free(epd_buffer);
-    ESP_LOGI(TAG, "Splash screen displayed successfully");
-    return ESP_OK;
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "Splash screen displayed successfully");
+    }
+    return ret;
 }
 
 esp_err_t splash_screen_display_setup_complete(const char *hostname)
@@ -323,11 +332,13 @@ esp_err_t splash_screen_display_setup_complete(const char *hostname)
     }
 
     ESP_LOGI(TAG, "Displaying setup complete screen");
-    splash_present(epd_buffer);
+    ret = splash_present(epd_buffer);
 
     heap_caps_free(epd_buffer);
-    ESP_LOGI(TAG, "Setup complete screen displayed successfully");
-    return ESP_OK;
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "Setup complete screen displayed successfully");
+    }
+    return ret;
 }
 
 esp_err_t splash_screen_display_sync(const char *url)

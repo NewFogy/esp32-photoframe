@@ -30,8 +30,7 @@ class SyncReadyScreen(unittest.TestCase):
             with self.subTest(size=(w, h)):
                 svg = gs.generate_sync_ready_svg(w, h)[0]
                 # Said outright, in a bar of its own, not as a grey caption
-                self.assertIn("holds still for 3 minutes", svg)
-                self.assertIn("After End Sync", svg)
+                self.assertIn("comes back 3 minutes after this screen", svg)
                 self.assertIn('fill="#f5c400"', svg)
                 self.assertIn('font-weight="bold"', svg)
 

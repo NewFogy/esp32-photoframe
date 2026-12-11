@@ -73,6 +73,11 @@ static uint32_t image_buffer_size;
 // flash copy, written when a refresh starts, is what remains. The state is
 // read and written with the display mutex held.
 #define NVS_LAST_REFRESH_KEY "last_refresh"
+#if !CONFIG_ESP_TIME_FUNCS_USE_RTC_TIMER
+// mono_sec() reads the RTC counter; without it the guard's stamp is 0 for ever and the panel
+// could never be refreshed again after the first refresh
+#error "The panel guard needs CONFIG_ESP_TIME_FUNCS_USE_RTC_TIMER"
+#endif
 static panel_guard_t refresh_guard;
 RTC_DATA_ATTR static bool rtc_have_stamp = false;
 RTC_DATA_ATTR static int64_t rtc_last_stamp_sec = 0;
@@ -230,30 +235,43 @@ static bool is_streamed_original(const char *path)
     return strcmp(path, CURRENT_JPG_PATH) == 0 || strcmp(path, CURRENT_PNG_PATH) == 0;
 }
 
+// The path the current-image link names (an album's picture, a staged .epdgz or .bmp), "" if none
+static void read_current_link(char *path, size_t size)
+{
+    size_t len = 0;
+    FILE *fp = fopen(CURRENT_IMAGE_LINK, "r");
+    if (fp) {
+        len = fread(path, 1, size - 1, fp);
+        fclose(fp);
+    }
+    path[len] = '\0';
+}
+
+static bool can_draw_again(const char *path)
+{
+    return path[0] && !is_streamed_original(path) && access(path, R_OK) == 0;
+}
+
 static esp_err_t redisplay_current(bool count_failure)
 {
     // The finished frame kept for a picture that cannot be shown again from
-    // its source; failing that, the display-ready file the link names (an
-    // album's picture, a staged .epdgz or .bmp)
-    char path[256] = {0};
-    bool from_frame = false;
-    if (access(LAST_FRAME_PATH, R_OK) == 0) {
-        snprintf(path, sizeof(path), "%s", LAST_FRAME_PATH);
-        from_frame = true;
-    } else {
-        size_t len = 0;
-        FILE *fp = fopen(CURRENT_IMAGE_LINK, "r");
-        if (fp) {
-            len = fread(path, 1, sizeof(path) - 1, fp);
-            fclose(fp);
-        }
-        path[len] = '\0';
-    }
-
+    // its source; failing that (or when it is damaged), the display-ready file
+    // the link names
     esp_err_t err = ESP_ERR_NOT_FOUND;
-    if (path[0] && !is_streamed_original(path) && access(path, R_OK) == 0) {
+    if (access(LAST_FRAME_PATH, R_OK) == 0) {
         // The frame is not a new picture: the link and the current image stay as they are
-        err = show_image_impl(path, !from_frame);
+        err = show_image_impl(LAST_FRAME_PATH, false);
+        if (err != ESP_OK && err != ESP_ERR_INVALID_STATE && err != ESP_ERR_TIMEOUT) {
+            ESP_LOGW(TAG, "The kept frame could not be shown (%s); trying the picture itself",
+                     esp_err_to_name(err));
+        }
+    }
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE && err != ESP_ERR_TIMEOUT) {
+        char path[256] = {0};
+        read_current_link(path, sizeof(path));
+        if (can_draw_again(path)) {
+            err = show_image_impl(path, true);
+        }
     }
     // Nothing to show again (a cleared panel, a setup screen) or it could not
     // be shown: count the attempt, so the wake that exists to refresh the panel
@@ -272,6 +290,11 @@ static esp_err_t redisplay_current(bool count_failure)
 esp_err_t display_manager_redisplay_current(void)
 {
     return redisplay_current(true);
+}
+
+esp_err_t display_manager_try_redisplay(void)
+{
+    return redisplay_current(false);
 }
 
 esp_err_t display_manager_redisplay_or_clear(void)
@@ -732,9 +755,13 @@ static esp_err_t display_save_frame_epdgz(const char *path)
     const size_t row_bytes = ((size_t) width + 1) / 2;
     const size_t chunk = 4096;
 
-    FILE *fp = fopen(path, "wb");
+    // Written beside the final name and renamed into place: a power cut halfway leaves the
+    // earlier snapshot (or none), never a truncated file that hides the picture's real source
+    char tmp_path[272];
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+    FILE *fp = fopen(tmp_path, "wb");
     if (!fp) {
-        ESP_LOGE(TAG, "Failed to open %s for writing", path);
+        ESP_LOGE(TAG, "Failed to open %s for writing", tmp_path);
         return ESP_FAIL;
     }
 
@@ -797,7 +824,15 @@ static esp_err_t display_save_frame_epdgz(const char *path)
         err = ESP_FAIL;
     }
 
+    if (err == ESP_OK) {
+        unlink(path);  // FAT cannot rename over an existing file
+        if (rename(tmp_path, path) != 0) {
+            ESP_LOGE(TAG, "Failed to move the frame snapshot into place");
+            err = ESP_FAIL;
+        }
+    }
     if (err != ESP_OK) {
+        unlink(tmp_path);
         unlink(path);
     } else {
         ESP_LOGI(TAG, "Saved frame snapshot: %s", path);

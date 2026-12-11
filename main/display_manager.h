@@ -57,6 +57,10 @@ esp_err_t display_manager_redisplay_current(void);
 // refresh counts either way. For a screen that must not stay: the address
 // screen of a sync.
 esp_err_t display_manager_redisplay_or_clear(void);
+
+// The same as display_manager_redisplay_current(), but a failure is not counted as a refresh:
+// the caller decides what else to try (ESP_ERR_NOT_FOUND: nothing is kept to draw again).
+esp_err_t display_manager_try_redisplay(void);
 // Record a panel refresh made outside display_manager (the splash screens).
 // The _locked variant is for a caller that holds display_manager_lock().
 void display_manager_note_refresh(void);
