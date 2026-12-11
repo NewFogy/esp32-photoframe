@@ -831,6 +831,35 @@ static esp_err_t serve_image_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+// The body of a small JSON request (a path, a flag, a name): read until it is all here, since
+// one httpd_req_recv() may return only the first TCP segment. `buf` is NUL-terminated on
+// success and the length is returned. On failure the error reply was already sent and the
+// result is -1.
+static int recv_small_body(httpd_req_t *req, char *buf, size_t cap)
+{
+    size_t len = req->content_len;
+    if (len == 0 || len >= cap) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request body missing or too large");
+        return -1;
+    }
+    size_t received = 0;
+    const int64_t started_us = esp_timer_get_time();
+    while (received < len) {
+        if (esp_timer_get_time() - started_us > (int64_t) UPLOAD_MAX_DURATION_SEC * 1000000) {
+            httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Request took too long");
+            return -1;
+        }
+        int ret = httpd_req_recv(req, buf + received, len - received);
+        if (ret <= 0) {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Failed to receive data");
+            return -1;
+        }
+        received += (size_t) ret;
+    }
+    buf[received] = '\0';
+    return (int) received;
+}
+
 static esp_err_t delete_image_handler(httpd_req_t *req)
 {
     if (!system_ready) {
@@ -844,12 +873,9 @@ static esp_err_t delete_image_handler(httpd_req_t *req)
     }
 
     char buf[256];
-    int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (ret <= 0) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data received");
+    if (recv_small_body(req, buf, sizeof(buf)) < 0) {
         return ESP_FAIL;
     }
-    buf[ret] = '\0';
 
     cJSON *root = cJSON_Parse(buf);
     if (!root) {
@@ -955,12 +981,9 @@ static esp_err_t display_image_handler(httpd_req_t *req)
     }
 
     char buf[256];
-    int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
-    if (ret <= 0) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data received");
+    if (recv_small_body(req, buf, sizeof(buf)) < 0) {
         return ESP_FAIL;
     }
-    buf[ret] = '\0';
 
     cJSON *root = cJSON_Parse(buf);
     if (!root) {
@@ -1122,12 +1145,9 @@ static esp_err_t sync_busy_handler(httpd_req_t *req)
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected {\"busy\": true|false}");
         return ESP_FAIL;
     }
-    int received = httpd_req_recv(req, buf, req->content_len);
-    if (received <= 0) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data received");
+    if (recv_small_body(req, buf, sizeof(buf)) < 0) {
         return ESP_FAIL;
     }
-    buf[received] = '\0';
 
     cJSON *root = cJSON_Parse(buf);
     cJSON *busy = root ? cJSON_GetObjectItem(root, "busy") : NULL;
@@ -1692,12 +1712,9 @@ static esp_err_t albums_handler(httpd_req_t *req)
         return ESP_OK;
     } else if (req->method == HTTP_POST) {
         char buf[256];
-        int ret = httpd_req_recv(req, buf, MIN(req->content_len, sizeof(buf) - 1));
-        if (ret <= 0) {
-            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Failed to read request");
+        if (recv_small_body(req, buf, sizeof(buf)) < 0) {
             return ESP_FAIL;
         }
-        buf[ret] = '\0';
 
         cJSON *root = cJSON_Parse(buf);
         if (!root) {
@@ -1821,12 +1838,9 @@ static esp_err_t album_enabled_handler(httpd_req_t *req)
 
     // Get enabled status from JSON body
     char buf[256];
-    int ret = httpd_req_recv(req, buf, MIN(req->content_len, sizeof(buf) - 1));
-    if (ret <= 0) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Failed to read request");
+    if (recv_small_body(req, buf, sizeof(buf)) < 0) {
         return ESP_FAIL;
     }
-    buf[ret] = '\0';
 
     cJSON *root = cJSON_Parse(buf);
     if (!root) {
