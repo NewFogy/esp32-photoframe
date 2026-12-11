@@ -61,3 +61,6 @@ sync_end_result_t sync_session_can_end(const sync_session_t *s, int64_t now_us,
 
 // A sentence for the person who pressed End Sync while it was refused
 const char *sync_end_message(sync_end_result_t result);
+
+// A short stable name for the page to act on ("uploading", "page_busy", ...)
+const char *sync_end_reason(sync_end_result_t result);

@@ -147,4 +147,14 @@ TEST(SyncSession, EveryRefusalHasAMessage)
               std::string(sync_end_message(SYNC_END_PAGE_BUSY)));
 }
 
+// The page acts on these names, so they must stay what the web page expects
+TEST(SyncSession, ReasonsAreStableNamesForThePage)
+{
+    EXPECT_STREQ("ok", sync_end_reason(SYNC_END_OK));
+    EXPECT_STREQ("not_active", sync_end_reason(SYNC_END_NOT_ACTIVE));
+    EXPECT_STREQ("ending", sync_end_reason(SYNC_END_ALREADY_ENDING));
+    EXPECT_STREQ("uploading", sync_end_reason(SYNC_END_UPLOADING));
+    EXPECT_STREQ("page_busy", sync_end_reason(SYNC_END_PAGE_BUSY));
+}
+
 }  // namespace

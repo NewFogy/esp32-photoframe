@@ -27,6 +27,7 @@
 #include "panel_guard.h"
 #include "periodic_tasks.h"
 #include "storage.h"
+#include "sync_mode.h"
 #include "utils.h"
 #include "wake_policy.h"
 #include "wifi_manager.h"
@@ -462,6 +463,9 @@ static void hold_panel_until_sleep(void)
 
 void power_manager_enter_sleep(void)
 {
+    // A sync still running is finished first: the address screen must not be
+    // left on the panel for days
+    sync_mode_finish_before_sleep();
     wait_for_work_to_finish();
     power_manager_disable_auto_light_sleep();
 

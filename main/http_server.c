@@ -47,6 +47,7 @@
 #include "request_guard.h"
 #include "sdcard.h"
 #include "storage.h"
+#include "sync_mode.h"
 #include "utils.h"
 #include "wifi_manager.h"
 #include "work_guard.h"
@@ -732,6 +733,7 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
     }
 
     ESP_LOGI(TAG, "Image saved successfully: %s (thumbnail: %s)", dest_filename, jpg_filename);
+    sync_mode_note_photo_added();
 
     cJSON *response = cJSON_CreateObject();
     cJSON_AddStringToObject(response, "status", "success");
@@ -1058,6 +1060,89 @@ static void delayed_sleep_task(void *arg)
 
     // Task will be deleted when device enters deep sleep
     vTaskDelete(NULL);
+}
+
+// GET /api/sync: the state of a sync started with the BOOT button
+static esp_err_t sync_state_handler(httpd_req_t *req)
+{
+    // The page asks while it is open: that is someone looking, stay awake
+    power_manager_reset_sleep_timer();
+
+    sync_mode_state_t state;
+    sync_mode_get_state(&state, 1);  // this request is one of those in flight
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "active", state.active);
+    cJSON_AddBoolToObject(root, "ending", state.ending);
+    cJSON_AddBoolToObject(root, "done", state.done);
+    cJSON_AddBoolToObject(root, "address_shown", state.address_shown);
+    cJSON_AddBoolToObject(root, "can_end", state.can_end);
+    cJSON_AddStringToObject(root, "blocked", sync_end_reason(state.blocked));
+    cJSON_AddNumberToObject(root, "photos_added", state.photos_added);
+    cJSON_AddNumberToObject(root, "refresh_in", state.refresh_in_sec);
+    char *json_str = cJSON_Print(root);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, json_str);
+    free(json_str);
+    cJSON_Delete(root);
+    return ESP_OK;
+}
+
+// POST /api/sync/busy {"busy": true|false}: the page says it is preparing or
+// sending photos. It repeats the report while it works; a report lapses after
+// 30 s, so a closed page does not block ending the sync for ever.
+static esp_err_t sync_busy_handler(httpd_req_t *req)
+{
+    char buf[64];
+    if (req->content_len == 0 || req->content_len >= sizeof(buf)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected {\"busy\": true|false}");
+        return ESP_FAIL;
+    }
+    int received = httpd_req_recv(req, buf, req->content_len);
+    if (received <= 0) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data received");
+        return ESP_FAIL;
+    }
+    buf[received] = '\0';
+
+    cJSON *root = cJSON_Parse(buf);
+    cJSON *busy = root ? cJSON_GetObjectItem(root, "busy") : NULL;
+    if (!busy || !cJSON_IsBool(busy)) {
+        cJSON_Delete(root);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Expected {\"busy\": true|false}");
+        return ESP_FAIL;
+    }
+    sync_mode_set_page_busy(cJSON_IsTrue(busy));
+    cJSON_Delete(root);
+
+    power_manager_reset_sleep_timer();
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"status\":\"success\"}");
+    return ESP_OK;
+}
+
+// POST /api/sync/end: end the sync. Refused (409) while a photo is being saved
+// or the page is busy; accepted, it answers how long until the panel changes.
+static esp_err_t sync_end_handler(httpd_req_t *req)
+{
+    sync_end_result_t result = sync_mode_request_end(1);  // this request is in flight
+
+    cJSON *root = cJSON_CreateObject();
+    if (result == SYNC_END_OK) {
+        cJSON_AddStringToObject(root, "status", "ending");
+        cJSON_AddNumberToObject(root, "refresh_in", display_manager_refresh_wait_sec());
+    } else {
+        httpd_resp_set_status(req, "409 Conflict");
+        cJSON_AddStringToObject(root, "status", "error");
+        cJSON_AddStringToObject(root, "reason", sync_end_reason(result));
+        cJSON_AddStringToObject(root, "message", sync_end_message(result));
+    }
+    char *json_str = cJSON_Print(root);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, json_str);
+    free(json_str);
+    cJSON_Delete(root);
+    return result == SYNC_END_OK ? ESP_OK : ESP_FAIL;
 }
 
 static esp_err_t sleep_handler(httpd_req_t *req)
@@ -2493,6 +2578,9 @@ esp_err_t http_server_init(void)
         register_uri("/api/sensor", HTTP_GET, sensor_handler);
 
         register_uri("/api/sleep", HTTP_POST, sleep_handler);
+        register_uri("/api/sync", HTTP_GET, sync_state_handler);
+        register_uri("/api/sync/busy", HTTP_POST, sync_busy_handler);
+        register_uri("/api/sync/end", HTTP_POST, sync_end_handler);
 
         register_uri("/api/system-info", HTTP_GET, system_info_handler);
 

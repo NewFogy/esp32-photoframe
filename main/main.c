@@ -44,6 +44,7 @@
 #include "rtc_clock.h"
 #include "splash_screen.h"
 #include "storage.h"
+#include "sync_mode.h"
 #include "utils.h"
 #include "wifi_manager.h"
 #include "wifi_provisioning.h"
@@ -336,8 +337,12 @@ static void button_task(void *arg)
 {
     bool last_boot_state = 1;  // Default distinct from current to avoid triggers if NC
     uint32_t boot_press_time = 0;
+    // The press that woke the frame may still be down when this task starts;
+    // its release is not a press of its own (it would end the sync at once)
+    bool wake_press_pending = false;
     if (BOARD_HAL_WAKEUP_KEY != GPIO_NUM_NC) {
         last_boot_state = gpio_get_level(BOARD_HAL_WAKEUP_KEY);
+        wake_press_pending = (last_boot_state == 0);
         // Down already: count the hold from now, not from boot, or a press
         // that happens to span this task's start would open WiFi setup
         boot_press_time = xTaskGetTickCount();
@@ -366,9 +371,13 @@ static void button_task(void *arg)
             } else if (current_boot_state == 1 && last_boot_state == 0) {
                 uint32_t duration = (xTaskGetTickCount() - boot_press_time) * portTICK_PERIOD_MS;
 
-                if (duration > 50 && duration < 3000) {
+                if (wake_press_pending) {
+                    wake_press_pending = false;
+                } else if (duration > 50 && duration < 3000) {
                     ESP_LOGI(TAG, "Boot button pressed, resetting sleep timer");
                     power_manager_reset_sleep_timer();
+                    // During a sync, a short press ends it (the LED blinks when not yet)
+                    sync_mode_button_pressed();
                 }
             }
             last_boot_state = current_boot_state;
@@ -986,6 +995,12 @@ void app_main(void)
 
     ESP_ERROR_CHECK(http_server_init());
     http_server_set_ready();
+
+    // Waking with the BOOT button starts a sync: the address screen goes up
+    // (when the setting is on) and the web page is ready for photos
+    if (wakeup_src == WAKEUP_SOURCE_BOOT_BUTTON) {
+        sync_mode_begin(wifi_err == ESP_OK);
+    }
 
     ESP_LOGI(TAG, "PhotoFrame started successfully");
 

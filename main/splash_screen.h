@@ -21,6 +21,17 @@ esp_err_t splash_screen_display(void);
 esp_err_t splash_screen_display_setup_complete(const char *hostname);
 
 /**
+ * Show the "Add photos" screen with a QR code for the frame's web address, when
+ * the BOOT button wakes it for a sync. The caller holds display_manager_lock()
+ * and records the refresh with display_manager_note_refresh_locked(); it also
+ * checks beforehand that the panel may be refreshed (a refresh comes with a
+ * 3 minute wait).
+ *
+ * @param url Address to put in the QR code, such as "http://192.168.1.20"
+ */
+esp_err_t splash_screen_display_sync(const char *url);
+
+/**
  * @brief Show that the Wi-Fi network keeps rejecting the saved password: the
  * frame keeps it and tries again, and holding the wake key opens Wi-Fi setup
  *

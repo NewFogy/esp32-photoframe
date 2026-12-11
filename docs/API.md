@@ -606,6 +606,48 @@ Enter deep sleep immediately.
 
 ---
 
+## Sync
+
+A sync starts when the BOOT button wakes the frame: the web page is ready for photos, and (with `sync_show_address` on) the panel shows a QR code with the frame's address. Ending the sync puts a picture back on the panel and the frame sleeps.
+
+### `GET /api/sync`
+
+The state of the sync. Asking also keeps the frame awake.
+
+**Response:**
+```json
+{
+  "active": true,
+  "ending": false,
+  "done": false,
+  "address_shown": true,
+  "can_end": true,
+  "blocked": "ok",
+  "photos_added": 3,
+  "refresh_in": 0
+}
+```
+
+- `active`: a sync is running (it was started by the BOOT button since the frame woke).
+- `ending`/`done`: the end was accepted / has finished. While ending, `refresh_in` is the seconds until the panel may change (it needs 3 minutes after the address screen); the frame sleeps a few seconds after `done`.
+- `can_end` and `blocked`: whether `POST /api/sync/end` would be accepted. `blocked` is `ok`, `uploading` (a photo is being saved), `page_busy` (the page reported it is working), `ending` or `not_active`.
+- `photos_added`: photos saved to an album since the sync started.
+
+### `POST /api/sync/busy`
+
+The page reports that it is preparing or sending photos, so the sync is not ended under it. Repeat the report while working; it lapses after 30 seconds.
+
+**Request:**
+```json
+{ "busy": true }
+```
+
+### `POST /api/sync/end`
+
+End the sync. Answers `409 Conflict` with `reason` and `message` while a photo is being saved or the page is busy. Accepted, it answers `{"status": "ending", "refresh_in": 120}`: after that many seconds the panel shows the picture again (or from the albums when photos were added), and the frame sleeps. The BOOT button, pressed briefly, does the same; when it is not allowed yet the activity LED blinks three times.
+
+---
+
 ## OTA Updates
 
 ### `GET /api/ota/status`

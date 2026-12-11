@@ -334,6 +334,90 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
     return svg, qr_x, qr_y_pos, qr_size
 
 
+def generate_sync_ready_svg(width: int, height: int) -> tuple:
+    """Generate the "add photos" screen shown when the wake button starts a sync:
+    one centered QR placeholder (the firmware draws the web address into it),
+    and a note that the screen changes at least 3 minutes after this one.
+    Returns (svg_content, qr_x, qr_y, qr_size)."""
+    is_landscape = width > height
+    L = LAYOUT["landscape" if is_landscape else "portrait"]
+
+    icon_scale = min(width, height) * L["icon_size"]
+    icon_x = width / 2
+    icon_y = height * L["icon_y"]
+
+    title_y = icon_y + icon_scale * 0.55
+    title_size = max(18, height * L["title_size"])
+    subtitle_size = max(10, height * L["subtitle_size"])
+
+    qr_target = min(width, height) * L["qr_size"] * 1.3
+    qr_x = int((width - qr_target) / 2)
+    qr_y_pos = int(height * L["qr_y"])
+    qr_size = int(qr_target)
+
+    label_y = qr_y_pos + qr_size + height * (0.06 if is_landscape else 0.03)
+    label_size = max(12, height * (0.030 if is_landscape else 0.018))
+    note_size = max(11, height * (0.028 if is_landscape else 0.016))
+    note_y = label_y + label_size * 1.7
+
+    svg = f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
+  <defs>
+    <linearGradient id="bg">
+      <stop offset="0%" stop-color="#5a3a20"/>
+      <stop offset="100%" stop-color="#5a3a20"/>
+    </linearGradient>
+    <linearGradient id="pic-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4c896"/>
+      <stop offset="100%" stop-color="#e9b584"/>
+    </linearGradient>
+    <linearGradient id="frame-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#faf5eb"/>
+      <stop offset="100%" stop-color="#f0e4d0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0" y="0" width="{width}" height="{height}" fill="url(#bg)"/>
+
+  <!-- PhotoFrame icon -->
+  <g transform="translate({icon_x - icon_scale * 0.5}, {icon_y - icon_scale * 0.5}) scale({icon_scale / 512})">
+    <rect x="96" y="112" width="320" height="288" rx="20" fill="url(#frame-body)"/>
+    <rect x="120" y="136" width="272" height="240" rx="8" fill="url(#pic-bg)"/>
+    <circle cx="328" cy="200" r="28" fill="#fef3c7" fill-opacity="0.95"/>
+    <path d="M 120 320 Q 200 260 280 300 Q 340 320 392 306 L 392 376 L 120 376 Z"
+          fill="#8b5a3c" fill-opacity="0.7"/>
+    <path d="M 120 350 Q 180 320 240 336 Q 320 360 392 344 L 392 376 L 120 376 Z"
+          fill="#4a3423" fill-opacity="0.85"/>
+    <rect x="236" y="400" width="40" height="12" rx="4" fill="#faf5eb" fill-opacity="0.9"/>
+  </g>
+
+  <!-- Title -->
+  <text x="{width / 2}" y="{title_y + title_size * 1.2}" text-anchor="middle"
+        font-family="sans-serif" font-size="{title_size}" font-weight="600"
+        fill="#f0e4d0">Add Photos</text>
+  <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
+        font-family="sans-serif" font-size="{subtitle_size}"
+        fill="#f0e4d0" fill-opacity="0.6">Scan the QR code, or open the frame's address in your browser</text>
+
+  <!-- QR code placeholder (white background, firmware fills at runtime) -->
+  <rect x="{qr_x - 4}" y="{qr_y_pos - 4}"
+        width="{qr_size + 8}" height="{qr_size + 8}"
+        rx="4" fill="white"/>
+  <text x="{width / 2}" y="{label_y}"
+        text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
+        fill="#f0e4d0" fill-opacity="0.8">Scan to open the photo page</text>
+  <text x="{width / 2}" y="{note_y}"
+        text-anchor="middle" font-family="sans-serif" font-size="{note_size}"
+        fill="#f0e4d0" fill-opacity="0.8">When you are done, tap End Sync.</text>
+  <text x="{width / 2}" y="{note_y + note_size * 1.4}"
+        text-anchor="middle" font-family="sans-serif" font-size="{note_size}"
+        fill="#f0e4d0" fill-opacity="0.8">The screen changes at least 3 minutes after this one.</text>
+
+</svg>"""
+    return svg, qr_x, qr_y_pos, qr_size
+
+
 def generate_wifi_rejected_svg(width: int, height: int, wake_key: str) -> tuple:
     """Generate the screen shown when the Wi-Fi network keeps rejecting the saved
     password: the frame keeps the password and keeps trying, and holding the
@@ -392,6 +476,9 @@ def generate_meta_header(
     setup_qr_x: int,
     setup_qr_y: int,
     setup_qr_size: int,
+    sync_qr_x: int,
+    sync_qr_y: int,
+    sync_qr_size: int,
     display_type: str,
     output_path: str,
 ):
@@ -409,6 +496,11 @@ def generate_meta_header(
         f"#define SETUP_COMPLETE_QR_X {setup_qr_x}\n"
         f"#define SETUP_COMPLETE_QR_Y {setup_qr_y}\n"
         f"#define SETUP_COMPLETE_QR_SIZE {setup_qr_size}\n"
+        "\n"
+        "// Add photos screen (a sync started by the wake button) - web UI QR code position\n"
+        f"#define SYNC_READY_QR_X {sync_qr_x}\n"
+        f"#define SYNC_READY_QR_Y {sync_qr_y}\n"
+        f"#define SYNC_READY_QR_SIZE {sync_qr_size}\n"
         "\n"
         "// What the screens were dithered for: on a board whose owner picks\n"
         "// the panel, the firmware adapts them to a grayscale one\n"
@@ -455,6 +547,7 @@ def main():
     screens = [
         ("splash", generate_splash_svg),
         ("setup_complete", generate_setup_complete_svg),
+        ("sync_ready", generate_sync_ready_svg),
         ("wifi_rejected", lambda w, h: generate_wifi_rejected_svg(w, h, wake_key)),
     ]
 
@@ -504,6 +597,7 @@ def main():
     # Write metadata header
     splash_meta = all_meta["splash"]
     setup_meta = all_meta["setup_complete"]
+    sync_meta = all_meta["sync_ready"]
     meta_path = os.path.join(args.output_dir, "splash_meta.h")
     generate_meta_header(
         splash_meta[0],
@@ -512,6 +606,9 @@ def main():
         setup_meta[0],
         setup_meta[1],
         setup_meta[2],
+        sync_meta[0],
+        sync_meta[1],
+        sync_meta[2],
         display_type,
         meta_path,
     )

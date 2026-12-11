@@ -64,6 +64,23 @@ sync_after_t sync_session_after_action(const sync_session_t *s)
     return SYNC_AFTER_NOTHING;
 }
 
+const char *sync_end_reason(sync_end_result_t result)
+{
+    switch (result) {
+    case SYNC_END_OK:
+        return "ok";
+    case SYNC_END_NOT_ACTIVE:
+        return "not_active";
+    case SYNC_END_ALREADY_ENDING:
+        return "ending";
+    case SYNC_END_UPLOADING:
+        return "uploading";
+    case SYNC_END_PAGE_BUSY:
+        return "page_busy";
+    }
+    return "unknown";
+}
+
 const char *sync_end_message(sync_end_result_t result)
 {
     switch (result) {

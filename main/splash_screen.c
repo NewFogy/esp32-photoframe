@@ -22,6 +22,8 @@ extern const uint8_t splash_epdgz_start[] asm("_binary_splash_epdgz_start");
 extern const uint8_t splash_epdgz_end[] asm("_binary_splash_epdgz_end");
 extern const uint8_t setup_complete_epdgz_start[] asm("_binary_setup_complete_epdgz_start");
 extern const uint8_t setup_complete_epdgz_end[] asm("_binary_setup_complete_epdgz_end");
+extern const uint8_t sync_ready_epdgz_start[] asm("_binary_sync_ready_epdgz_start");
+extern const uint8_t sync_ready_epdgz_end[] asm("_binary_sync_ready_epdgz_end");
 extern const uint8_t wifi_rejected_epdgz_start[] asm("_binary_wifi_rejected_epdgz_start");
 extern const uint8_t wifi_rejected_epdgz_end[] asm("_binary_wifi_rejected_epdgz_end");
 
@@ -308,6 +310,57 @@ esp_err_t splash_screen_display_setup_complete(const char *hostname)
 
     heap_caps_free(epd_buffer);
     ESP_LOGI(TAG, "Setup complete screen displayed successfully");
+    return ESP_OK;
+}
+
+esp_err_t splash_screen_display_sync(const char *url)
+{
+    int width = BOARD_HAL_DISPLAY_WIDTH;
+    int height = BOARD_HAL_DISPLAY_HEIGHT;
+    int buf_size = ((width + 1) / 2) * height;
+
+    uint8_t *epd_buffer = heap_caps_malloc(buf_size, MALLOC_CAP_SPIRAM);
+    if (!epd_buffer) {
+        ESP_LOGE(TAG, "Failed to allocate display buffer");
+        return ESP_ERR_NO_MEM;
+    }
+    memset(epd_buffer, splash_white_nibble() * 0x11, buf_size);
+
+    esp_err_t ret =
+        decompress_gzip(sync_ready_epdgz_start, sync_ready_epdgz_end - sync_ready_epdgz_start,
+                        epd_buffer, buf_size);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to decompress sync_ready EPDGZ");
+        heap_caps_free(epd_buffer);
+        return ret;
+    }
+
+    ESP_LOGI(TAG, "Drawing the address QR code for: %s", url);
+    s_qr_draw_ctx = (qr_draw_ctx_t){
+        .buffer = epd_buffer,
+        .buf_width = width,
+        .pos_x = SYNC_READY_QR_X,
+        .pos_y = SYNC_READY_QR_Y,
+        .target_size = SYNC_READY_QR_SIZE,
+    };
+
+    // An address is short: medium error correction stays readable on a
+    // panel that dithers the code's edges
+    esp_qrcode_config_t qr_cfg = {
+        .display_func = qr_draw_callback,
+        .max_qrcode_version = 10,
+        .qrcode_ecc_level = ESP_QRCODE_ECC_MED,
+    };
+    ret = esp_qrcode_generate(&qr_cfg, url);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to generate the address QR code");
+        heap_caps_free(epd_buffer);
+        return ret;
+    }
+
+    // The caller holds the display lock and records the refresh
+    epaper_display(epd_buffer);
+    heap_caps_free(epd_buffer);
     return ESP_OK;
 }
 
