@@ -136,6 +136,10 @@ static ssize_t memfs_write_vfs(void *ctx, int fd, const void *data, size_t size)
         file->capacity = new_capacity;
     }
 
+    // A write past the end leaves a gap: zeros, not whatever the heap held
+    if (offset > file->size) {
+        memset(file->data + file->size, 0, offset - file->size);
+    }
     memcpy(file->data + offset, data, size);
     fds[fd].offset += size;
     if (fds[fd].offset > file->size) {
@@ -176,22 +180,31 @@ static off_t memfs_lseek_vfs(void *ctx, int fd, off_t offset, int mode)
     }
 
     mem_file_t *file = fds[fd].file;
-    size_t new_offset = 0;
+    int64_t base;
 
     switch (mode) {
     case SEEK_SET:
-        new_offset = offset;
+        base = 0;
         break;
     case SEEK_CUR:
-        new_offset = fds[fd].offset + offset;
+        base = (int64_t) fds[fd].offset;
         break;
     case SEEK_END:
-        new_offset = file->size + offset;
+        base = (int64_t) file->size;
         break;
     default:
         errno = EINVAL;
         return -1;
     }
+
+    // A position before the start, or one that does not fit, is refused:
+    // wrapped into a size_t it would be a huge offset a later write trusts
+    int64_t target = base + (int64_t) offset;
+    if (target < 0 || (uint64_t) target > (uint64_t) (SIZE_MAX / 2)) {
+        errno = EINVAL;
+        return -1;
+    }
+    size_t new_offset = (size_t) target;
 
     fds[fd].offset = new_offset;
     return new_offset;

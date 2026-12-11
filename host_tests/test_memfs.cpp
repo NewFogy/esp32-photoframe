@@ -209,6 +209,12 @@ TEST_F(MemfsTest, SeekAndFstat)
     // Writing past the end leaves a gap and grows the file
     EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, 12, SEEK_SET), 12);
     Write(fd, "Z");
+    // The gap reads as zeros
+    EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, 10, SEEK_SET), 10);
+    char gap[2] = {1, 1};
+    ASSERT_EQ(g_vfs.read_p(nullptr, fd, gap, 2), 2);
+    EXPECT_EQ(gap[0], 0);
+    EXPECT_EQ(gap[1], 0);
     struct stat st;
     ASSERT_EQ(g_vfs.fstat_p(nullptr, fd, &st), 0);
     EXPECT_EQ(st.st_size, 13);
@@ -217,6 +223,23 @@ TEST_F(MemfsTest, SeekAndFstat)
     // Reading at or past the end gives 0
     EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, 20, SEEK_SET), 20);
     EXPECT_EQ(g_vfs.read_p(nullptr, fd, &c, 1), 0);
+    g_vfs.close_p(nullptr, fd);
+}
+
+TEST_F(MemfsTest, ASeekBeforeTheStartOrOutOfRangeIsRefused)
+{
+    WriteFile("/n", "0123456789");
+    int fd = Open("/n", O_RDWR);
+    ASSERT_GE(fd, 0);
+    ASSERT_EQ(g_vfs.lseek_p(nullptr, fd, 5, SEEK_SET), 5);
+
+    EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, -1, SEEK_SET), -1);
+    EXPECT_EQ(errno, EINVAL);
+    EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, -6, SEEK_CUR), -1);
+    EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, -11, SEEK_END), -1);
+    // A refused seek leaves the position where it was, so a write cannot land
+    // before the buffer
+    EXPECT_EQ(g_vfs.lseek_p(nullptr, fd, 0, SEEK_CUR), 5);
     g_vfs.close_p(nullptr, fd);
 }
 
