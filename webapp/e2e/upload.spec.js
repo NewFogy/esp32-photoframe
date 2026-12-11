@@ -69,7 +69,7 @@ test.describe("upload to an album @mock", () => {
     expect(new Set(pixels).has(6)).toBe(true);
 
     // The gallery shows it, and the settings go back to General
-    await expect(page.getByRole("img", { name: image.filename })).toBeVisible();
+    await expect(page.getByAltText(image.filename)).toBeVisible();
     const thumb = await page.request.get(
       `/api/image?filepath=${encodeURIComponent(`Default/${image.thumbnail.filename}`)}`
     );
