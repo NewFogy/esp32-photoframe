@@ -337,7 +337,7 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
 def generate_sync_ready_svg(width: int, height: int) -> tuple:
     """Generate the "add photos" screen shown when the wake button starts a sync:
     one centered QR placeholder (the firmware draws the web address into it),
-    and a note that the screen changes at least 3 minutes after this one.
+    and a warning that the screen holds still for 3 minutes after End Sync.
     Returns (svg_content, qr_x, qr_y, qr_size)."""
     is_landscape = width > height
     L = LAYOUT["landscape" if is_landscape else "portrait"]
@@ -358,7 +358,14 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
     label_y = qr_y_pos + qr_size + height * (0.06 if is_landscape else 0.03)
     label_size = max(12, height * (0.030 if is_landscape else 0.018))
     note_size = max(11, height * (0.028 if is_landscape else 0.016))
-    note_y = label_y + label_size * 1.7
+    # The wait after End Sync is a warning, not a caption: a yellow bar, the
+    # brightest colour the panel has, with dark bold text
+    warn_size = max(12, note_size * 1.2)
+    warn_h = warn_size * 2.0
+    warn_w = width * (0.80 if is_landscape else 0.90)
+    warn_x = (width - warn_w) / 2
+    warn_y = label_y + label_size * 0.7
+    warn_text_y = warn_y + warn_h / 2 + warn_size * 0.35
 
     svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">
@@ -407,12 +414,11 @@ def generate_sync_ready_svg(width: int, height: int) -> tuple:
   <text x="{width / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
         fill="#f0e4d0" fill-opacity="0.8">Scan to open the photo page</text>
-  <text x="{width / 2}" y="{note_y}"
-        text-anchor="middle" font-family="sans-serif" font-size="{note_size}"
-        fill="#f0e4d0" fill-opacity="0.8">When you are done, tap End Sync.</text>
-  <text x="{width / 2}" y="{note_y + note_size * 1.4}"
-        text-anchor="middle" font-family="sans-serif" font-size="{note_size}"
-        fill="#f0e4d0" fill-opacity="0.8">The screen changes at least 3 minutes after this one.</text>
+  <rect x="{warn_x}" y="{warn_y}" width="{warn_w}" height="{warn_h}" rx="{warn_h / 4}"
+        fill="#f5c400"/>
+  <text x="{width / 2}" y="{warn_text_y}"
+        text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="{warn_size}"
+        fill="#2a1a0a">After End Sync, the screen holds still for 3 minutes.</text>
 
 </svg>"""
     return svg, qr_x, qr_y_pos, qr_size
