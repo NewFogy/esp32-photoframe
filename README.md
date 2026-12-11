@@ -80,6 +80,8 @@ Go to `http://photoframe.local` (or the frame's IP address) to upload photos and
 
 **Adding photos (sync)**: press **BOOT** to wake the frame. With *Settings > Power > Show the frame's address* on, the screen shows a QR code with the address of its web page; scan it, or type the address. Add photos on the page, then tap **End Sync** (or press BOOT again). Ending is held back while a photo is still being saved or prepared. The screen then shows a picture again, at least 3 minutes after the QR code went up (the panel needs the rest), and the frame sleeps. With the setting off, the screen is left alone and there is nothing to wait for.
 
+A short plain-language version is in the [user guide](docs/USER_GUIDE.md).
+
 **Setting up WiFi again**: for a new network or a changed password, hold the Wake button for 5 seconds while the frame is awake (press it once first if the frame is sleeping). The frame forgets only its WiFi network and password, keeps every other setting, and restarts into the setup hotspot from [step 2](#2-connect-it-to-wifi).
 
 ## Power and Rotation
