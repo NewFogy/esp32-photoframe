@@ -315,6 +315,19 @@ describe("ImageProcessing: a mouse, a finger or two", () => {
     expect(after.zoom).toBe(before.zoom);
   });
 
+  it("goes back to a pinch, not a pan, when one of three fingers lifts", async () => {
+    const wrapper = await customMode();
+    const pointer = surface(wrapper);
+    pointer.down(1, 100, 100);
+    pointer.down(2, 200, 100);
+    pointer.down(3, 300, 100);
+    pointer.up(3, 300, 100); // two fingers are left, 100 px apart
+    const before = exposed(wrapper).getUploadParams();
+    pointer.move(2, 300, 100); // 200 px apart: twice as big
+    const after = exposed(wrapper).getUploadParams();
+    expect(after.zoom).toBeCloseTo(before.zoom * 2, 5);
+  });
+
   it("ignores a second finger on the comparison slider", async () => {
     const wrapper = await withPhoto();
     const pointer = surface(wrapper);

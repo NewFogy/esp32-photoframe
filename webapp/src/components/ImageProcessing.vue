@@ -522,6 +522,13 @@ function onPointerMove(event) {
 function onPointerUp(event) {
   pointers.delete(event.pointerId);
   pinchDistance = 0;
+  if (scaleMode.value === "custom" && pointers.size >= 2) {
+    // Three fingers and one lifted: two are left, so it is a pinch again, not a
+    // pan driven by whichever finger moves
+    isPanning.value = false;
+    pinchDistance = pinchMetrics().distance;
+    return;
+  }
   if (pointers.size > 0) {
     // One finger of a pinch is still down: it carries on as a pan from where it is
     const [{ x, y }] = [...pointers.values()];
