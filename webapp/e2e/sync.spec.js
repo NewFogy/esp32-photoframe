@@ -1,14 +1,25 @@
-import { expect, openApp, test } from "./support/fixtures.js";
+import { expect, openApp, selectOption, test } from "./support/fixtures.js";
 
 // The sync session the BOOT button starts. The mock frame answers 404 until a
 // test turns it on, like firmware from before sync.
 
 const PHOTO = new URL("./fixtures/photo.jpg", import.meta.url).pathname;
+const PHOTO_PNG = new URL("./fixtures/photo.png", import.meta.url).pathname;
 const uploadInput = (page) => page.locator('input[type="file"][accept="image/*"]').first();
 const banner = (page) => page.getByRole("region", { name: "Sync with the frame" });
 const endButton = (page) => banner(page).getByRole("button", { name: "End Sync" });
 // The page polls every few seconds
 const SLOW = { timeout: 10_000 };
+
+// The settings are folded away on a phone, so there is no General tab to wait for
+async function openOnPhone(page, mock) {
+  await mock.patch({ sync: { supported: true, active: true } });
+  const loaded = ["/api/system-info", "/api/config", "/api/settings/processing"].map((path) =>
+    page.waitForResponse((r) => new URL(r.url()).pathname === path)
+  );
+  await page.goto("/");
+  await Promise.all(loaded);
+}
 
 async function openWithSync(page, mock, sync = {}) {
   await mock.patch({ sync: { supported: true, active: true, ...sync } });
@@ -16,9 +27,14 @@ async function openWithSync(page, mock, sync = {}) {
 }
 
 test.describe("sync mode @mock", () => {
-  test("a frame without sync shows no banner", async ({ page }) => {
+  test("a frame without sync shows no banner", async ({ page, mock }) => {
     await openApp(page);
     await expect(page.getByText("Upload Image")).toBeVisible();
+    // The page has asked the frame, and been told there is no sync, before
+    // there is anything to say about a missing banner
+    await expect
+      .poll(async () => (await mock.requests({ method: "GET", path: "/api/sync" })).length, SLOW)
+      .toBeGreaterThan(0);
     await expect(banner(page)).toHaveCount(0);
   });
 
@@ -84,5 +100,88 @@ test.describe("sync mode @mock", () => {
       timeout: 15_000,
     });
     await expect(endButton(page)).toBeDisabled();
+  });
+
+  test("several photos go to the album chosen first, and End Sync waits for them", async ({
+    page,
+    mock,
+  }) => {
+    await mock.patch({ albums: { Holiday: { enabled: false, images: [] } } });
+    await openWithSync(page, mock);
+    await expect(endButton(page)).toBeEnabled(SLOW);
+
+    // Choose the album before the photos
+    await selectOption(page, "Add photos to album", "Holiday (Storage)");
+
+    // Hold the first upload at the frame, as a slow Wi-Fi link would
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    await page.route("**/api/upload*", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    const defaultBefore = (await mock.state()).albums.Default.images.length;
+    await uploadInput(page).setInputFiles([PHOTO, PHOTO_PNG]);
+
+    await expect(banner(page).getByText("Photos are still being prepared or sent.")).toBeVisible();
+    await expect(endButton(page)).toBeDisabled();
+    await expect.poll(async () => (await mock.state()).sync.pageBusy).toBe(true);
+
+    release();
+    await expect(page.getByText("All 2 saved")).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await mock.state()).sync.pageBusy, SLOW).toBe(false);
+    await expect(endButton(page)).toBeEnabled(SLOW);
+    await expect(banner(page).getByText("2 photos added.")).toBeVisible(SLOW);
+
+    const state = await mock.state();
+    expect(state.albums.Holiday.images).toHaveLength(2);
+    expect(state.albums.Default.images).toHaveLength(defaultBefore); // not the one that was on display
+    // The album is in storage: the page says the frame will not show them
+    await expect(page.getByText(/Holiday is in storage/)).toBeVisible();
+  });
+});
+
+// A phone: the page is made to be used with a thumb
+test.describe("sync mode on a phone @mock", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("fits the screen and every control is big enough to tap", async ({ page, mock }) => {
+    await openOnPhone(page, mock);
+    await expect(banner(page).getByText("Adding photos")).toBeVisible(SLOW);
+
+    const widths = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      screen: window.innerWidth,
+    }));
+    expect(widths.page).toBeLessThanOrEqual(widths.screen);
+
+    const controls = await page.evaluate(() =>
+      [...document.querySelectorAll("button, [role=checkbox], [role=switch], input[type=checkbox]")]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+        })
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            name: (el.getAttribute("aria-label") || el.textContent || el.tagName)
+              .trim()
+              .slice(0, 40),
+            small: r.width < 44 || r.height < 44,
+          };
+        })
+    );
+    // Something was measured (End Sync, the settings button, ...), and none is small
+    expect(controls.length).toBeGreaterThan(2);
+    expect(controls.filter((c) => c.small)).toEqual([]);
+
+    // The first thing on the page is the sync and the upload, not the settings
+    await expect(page.getByText("Upload Image")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings and firmware" })).toBeVisible();
+  });
+
+  test("asks to tap, not to click", async ({ page, mock }) => {
+    await openOnPhone(page, mock);
+    await expect(page.getByText("Tap to choose photos")).toBeVisible();
   });
 });
