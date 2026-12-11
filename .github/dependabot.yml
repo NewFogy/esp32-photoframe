@@ -5,3 +5,12 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # The web page and the image CLI: npm packages
+  - package-ecosystem: npm
+    directory: /webapp
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /process-cli
+    schedule:
+      interval: monthly

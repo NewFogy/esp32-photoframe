@@ -87,6 +87,57 @@ jobs:
           path: host_tests/build/coverage/html
           if-no-files-found: ignore
 
+  # The host tests again, under AddressSanitizer and UBSan with warnings as
+  # errors: any finding aborts the test that hit it. Built with clang, the
+  # compiler this has been run with (on macOS; `make test-host-sanitize`).
+  # Reported, not yet required, until a run on Ubuntu is clean: then drop
+  # continue-on-error.
+  host-sanitizers:
+    name: Host Tests with Sanitizers
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential clang libpng-dev
+
+      - name: Run host tests under the sanitizers
+        run: make test-host-sanitize
+
+  # cppcheck and clang-tidy over the firmware sources that build on the host.
+  # Reported, not yet required: they were set up on macOS, and Ubuntu's
+  # versions may find different things. Make them required once a run here is
+  # clean (drop continue-on-error).
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential clang clang-tidy-18 cppcheck libpng-dev
+
+      - name: cppcheck
+        continue-on-error: true
+        run: make lint-c
+
+      - name: clang-tidy
+        continue-on-error: true
+        run: make tidy-c
+
   webapp-tests:
     name: Web UI Tests
     runs-on: ubuntu-latest
