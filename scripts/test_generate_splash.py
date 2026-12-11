@@ -1,4 +1,4 @@
-"""Tests for the sync "add photos" screen made by generate_splash.py."""
+"""Tests for the start-up screens made by generate_splash.py."""
 
 import re
 import sys
@@ -7,15 +7,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:
-    import generate_splash as gs
-except SystemExit:  # the module exits when the qrcode package is missing
-    gs = None
+import generate_splash as gs
 
 from boards import BOARDS  # noqa: E402
 
 
-@unittest.skipIf(gs is None, "needs the qrcode package")
 class SyncReadyScreen(unittest.TestCase):
     def sizes(self):
         seen = set()
@@ -49,6 +45,21 @@ class SyncReadyScreen(unittest.TestCase):
                     svg = generate(w, h)[0]
                     self.assertEqual(set(re.findall(r"#[0-9a-fA-F]{6}", svg.lower())) - allowed, set())
                     self.assertNotIn("opacity", svg)  # a grey is a dither pattern
+
+    def test_no_screen_mentions_an_app_or_has_a_second_code(self):
+        for generate in (
+            gs.generate_splash_svg,
+            gs.generate_setup_complete_svg,
+            gs.generate_sync_ready_svg,
+        ):
+            for w, h in self.sizes():
+                with self.subTest(size=(w, h)):
+                    svg = generate(w, h)[0].lower()
+                    for word in ("app", "download", "esp frame", "store"):
+                        self.assertNotRegex(svg, rf"\b{word}\b")
+                    # Only placeholders for the codes the firmware draws: the one group
+                    # in the picture is the icon, not a drawn code
+                    self.assertEqual(svg.count("<g "), 1)
 
     def test_the_warning_fits_on_the_screen(self):
         for w, h in self.sizes():

@@ -107,12 +107,6 @@ const ecosystem = [
     href: "https://github.com/aitjcize/ha-esp32-photoframe",
     tag: "HACS",
   },
-  {
-    title: "Companion App",
-    blurb: "iOS and Android app for discovery, upload, AI generation, and settings.",
-    href: "https://github.com/aitjcize/esp32-photoframe-app",
-    tag: "Flutter",
-  },
 ];
 
 const features = [
@@ -136,17 +130,6 @@ const features = [
     body: "Programmatic control, drag-and-drop uploads, live status, OTA. Everything the stock firmware should have shipped with.",
     figure: "04",
   },
-];
-
-const appFeatures = [
-  { icon: "mdi-access-point-network", text: "Auto discovery" },
-  { icon: "mdi-image-multiple", text: "Gallery management" },
-  { icon: "mdi-auto-fix", text: "AI generation" },
-  { icon: "mdi-wifi", text: "WiFi setup" },
-  { icon: "mdi-cog", text: "Device settings" },
-  { icon: "mdi-update", text: "OTA updates" },
-  { icon: "mdi-camera", text: "Camera upload" },
-  { icon: "mdi-palette", text: "Image processing" },
 ];
 
 // Image state
@@ -336,7 +319,6 @@ function scrollTo(id) {
           <a @click.prevent="scrollTo('demo')">Demo</a>
           <a @click.prevent="scrollTo('hardware')">Hardware</a>
           <a @click.prevent="scrollTo('flash')">Flash</a>
-          <a @click.prevent="scrollTo('companion-app')">App</a>
         </nav>
         <div class="nav-meta">
           <span class="version-chip">{{ stableVersion }}</span>
@@ -674,61 +656,6 @@ function scrollTo(id) {
         </div>
       </section>
 
-      <!-- ────────────────────────────────────────  COMPANION  ──────────────────────────────────── -->
-      <section id="companion-app" class="section section-app">
-        <div class="app-canvas">
-          <img
-            class="app-graphic"
-            :src="`${baseUrl}feature_graphic.png`"
-            alt="ESP Frame companion app"
-          />
-          <div class="app-text">
-            <div class="section-head section-head-light">
-              <span class="section-kicker">Companion app</span>
-            </div>
-            <h2 class="section-title section-title-light">
-              The frame, in <em class="wonk">your</em> pocket.
-            </h2>
-            <p class="section-lede section-lede-light">
-              Discover devices on your network, browse galleries, generate AI images, and manage
-              settings — all without opening a browser. In public testing now.
-            </p>
-            <div class="app-stores">
-              <a
-                href="https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB"
-                target="_blank"
-                rel="noopener"
-                class="store"
-              >
-                <v-icon icon="mdi-apple" size="28" />
-                <div>
-                  <span class="store-os">App Store</span>
-                  <span class="store-track">USD 2.99</span>
-                </div>
-              </a>
-              <a
-                href="https://play.google.com/store/apps/details?id=com.aitjcize.espframe"
-                target="_blank"
-                rel="noopener"
-                class="store"
-              >
-                <v-icon icon="mdi-google-play" size="28" />
-                <div>
-                  <span class="store-os">Google Play</span>
-                  <span class="store-track">Free</span>
-                </div>
-              </a>
-            </div>
-            <div class="app-features">
-              <span v-for="f in appFeatures" :key="f.text" class="app-feature">
-                <v-icon :icon="f.icon" size="16" />
-                {{ f.text }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- ─────────────────────────────────────────  ECOSYSTEM  ─────────────────────────────────── -->
       <section class="section section-eco">
         <div class="section-head">
@@ -779,12 +706,6 @@ function scrollTo(id) {
             >
             <a href="https://github.com/aitjcize/ha-esp32-photoframe" target="_blank" rel="noopener"
               >Home Assistant</a
-            >
-            <a
-              href="https://github.com/aitjcize/esp32-photoframe-app"
-              target="_blank"
-              rel="noopener"
-              >App</a
             >
             <a
               href="https://github.com/aitjcize/esp32-photoframe/blob/main/LICENSE"
@@ -1700,124 +1621,6 @@ em.wonk {
 /* esp-web-install-button styling override */
 :deep(esp-web-install-button) {
   display: inline-block;
-}
-
-/* ───────────────────────────────  COMPANION APP  ─────────────────────────────── */
-.section-app {
-  padding-left: 0;
-  padding-right: 0;
-  max-width: none;
-}
-.app-canvas {
-  background: linear-gradient(135deg, #140a1f 0%, #2a173d 55%, #3d205a 100%);
-  color: var(--cream);
-  padding: clamp(3rem, 7vw, 6rem) clamp(1.5rem, 5vw, 4rem);
-  position: relative;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(2rem, 5vw, 5rem);
-  align-items: center;
-  max-width: 1480px;
-  margin: 0 auto;
-  border-radius: 6px;
-}
-.app-canvas::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 20% 110%, rgba(193, 154, 232, 0.14), transparent 55%);
-  pointer-events: none;
-}
-@media (max-width: 880px) {
-  .app-canvas {
-    grid-template-columns: 1fr;
-    padding: 2.4rem 1.5rem;
-  }
-}
-.app-graphic {
-  width: 100%;
-  height: auto;
-  border-radius: 4px;
-  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.5);
-  position: relative;
-  z-index: 1;
-}
-.app-text {
-  position: relative;
-  z-index: 1;
-}
-.section-head-light {
-  color: var(--accent-soft);
-}
-.section-head-light .section-kicker {
-  color: var(--accent-soft);
-}
-.section-head-light::before {
-  background: rgba(193, 154, 232, 0.4);
-}
-.section-title-light {
-  color: var(--cream);
-}
-.section-title-light em.wonk {
-  color: var(--accent-soft);
-}
-.section-lede-light {
-  color: rgba(229, 214, 244, 0.78);
-}
-
-.app-stores {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.85rem;
-  margin: 0 0 2rem;
-}
-.store {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.95rem 1.4rem;
-  background: rgba(229, 214, 244, 0.06);
-  border: 1px solid rgba(229, 214, 244, 0.2);
-  border-radius: 4px;
-  text-decoration: none;
-  color: var(--cream);
-  transition:
-    background 0.25s,
-    border-color 0.25s;
-}
-.store:hover {
-  background: rgba(229, 214, 244, 0.12);
-  border-color: var(--accent-soft);
-}
-.store > div {
-  display: grid;
-  gap: 0.1rem;
-}
-.store-os {
-  font-family: var(--serif);
-  font-size: 1.05rem;
-  font-variation-settings:
-    "opsz" 24,
-    "SOFT" 30;
-}
-.store-track {
-  font-size: 0.7rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--accent-soft);
-}
-.app-features {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.9rem;
-}
-.app-feature {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.82rem;
-  color: rgba(229, 214, 244, 0.7);
 }
 
 /* ───────────────────────────────  ECOSYSTEM  ─────────────────────────────── */

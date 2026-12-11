@@ -353,7 +353,7 @@ static bool get_header(httpd_req_t *req, const char *name, char *out, size_t siz
 static esp_err_t provision_save_handler(httpd_req_t *req)
 {
     // Only the setup page itself (same origin) or a client that isn't a
-    // browser page (the app): a page elsewhere in a browser that has joined
+    // browser page: a page elsewhere in a browser that has joined
     // the setup hotspot must not set the frame's WiFi. Host isn't checked --
     // the captive portal answers every name with this address.
     char origin[256], host[256];

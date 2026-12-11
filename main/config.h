@@ -79,7 +79,7 @@ typedef enum { IP_MODE_DHCP = 0, IP_MODE_STATIC = 1 } ip_mode_t;
 
 // Longer auto-sleep window during out-of-box setup (captive-portal
 // provisioning), so the user has time to scan the QR code and configure WiFi
-// via the app before the device sleeps.
+// before the device sleeps.
 #define OOBE_AUTO_SLEEP_TIMEOUT_SEC 600
 
 // If a timer wake turns out to be early (RTC drift revealed by external RTC

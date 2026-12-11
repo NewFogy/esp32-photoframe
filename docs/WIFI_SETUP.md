@@ -1,20 +1,10 @@
 # WiFi Setup
 
 A frame with no WiFi network saved starts a setup hotspot and shows a
-**Scan to connect WiFi** QR code on its screen. There are three ways to give it
+**Scan to connect WiFi** QR code on its screen. There are two ways to give it
 your network. The frame only joins **2.4 GHz** networks.
 
-## Companion app (recommended)
-
-1. Install the ESP Frame app:
-   - **iOS**: [App Store](https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB)
-   - **Android**: [Google Play](https://play.google.com/store/apps/details?id=com.aitjcize.espframe) (free); for early access to new features, join the [beta testers Google Group](https://groups.google.com/g/esp32-photoframe-app-testers)
-2. Tap **+** on the home screen.
-3. Join the frame's setup hotspot by scanning the QR code on its screen: in the
-   app on Android, with the Camera app on iOS. The app then guides you through
-   picking your network.
-
-## Setup hotspot and browser
+## Setup hotspot and browser (recommended)
 
 1. The frame's hotspot is named after it, e.g. `PhotoFrame - A1B2C3` (the
    suffix comes from the frame's MAC address). It is password-protected, with a
@@ -53,7 +43,7 @@ Button 3 on the XIAO boards, BOOT on the PhotoPainter, and the centre button on
 the M5Paper.
 
 The frame forgets only its WiFi network and password and restarts into the
-setup hotspot above. The app and the setup page fill in its current name and
+setup hotspot above. The setup page fills in its current name and
 network settings, and every other setting is kept.
 
 ## "Wi-Fi password rejected"

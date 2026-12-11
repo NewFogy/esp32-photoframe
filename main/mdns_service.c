@@ -39,7 +39,7 @@ static esp_err_t mdns_register_services(void)
         return err;
     }
 
-    // Add photoframe-specific service for app auto-discovery
+    // Add photoframe-specific service so other clients can find the frame
     const esp_app_desc_t *app_desc = esp_app_get_description();
     char mdns_host[70];
     snprintf(mdns_host, sizeof(mdns_host), "%s.local", hostname);

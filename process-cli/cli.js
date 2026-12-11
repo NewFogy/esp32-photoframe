@@ -349,8 +349,8 @@ function displayDirectlyOnce(host, imagePath, thumbPath) {
 // current timestamp so the device-side album avoids collisions when many
 // sources share a filename (e.g. "IMG_1234.jpg"). 32-bit FNV-1a over the
 // payload plus a base-36 millisecond suffix = 12 chars. Same algorithm
-// as the mobile app and firmware webapp, so the scheme stays consistent
-// across clients and has no runtime crypto-API dependency.
+// as the firmware webapp, so the scheme stays consistent across clients and
+// has no runtime crypto-API dependency.
 function hashedUploadBasename(localPath) {
   const source = path.basename(localPath, path.extname(localPath));
   const ts = Date.now();

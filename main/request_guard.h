@@ -15,7 +15,7 @@
  *
  * Cross-site requests: a page elsewhere can POST to the frame without being
  * able to read the reply. Browsers send Origin on those; other clients (the
- * image server, Home Assistant, the app) send none.
+ * image server, Home Assistant) send none.
  */
 
 /**

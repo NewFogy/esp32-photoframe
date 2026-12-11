@@ -19,7 +19,6 @@ Firmware for ESP32-based e-paper photo frames from Waveshare, Seeed Studio and M
 - 🔋 **Smart Power Management**: deep sleep for months of battery life, or always-on for Home Assistant
 - 📁 **Flexible Image Sources**: rotate through photos stored on the frame, or fetch a new picture from a URL on a schedule
 - 🌐 **Web Interface**: drag-and-drop uploads, gallery, settings and battery status
-- 📱 **Mobile App**: [companion app](https://github.com/aitjcize/esp32-photoframe-app) for WiFi setup, image processing and AI generation
 - 🖼️ **Image Server**: [companion server](https://github.com/aitjcize/esp32-photoframe-server) with Google Photos, Immich, Synology Photos, Unsplash, Pexels, Telegram and AI generation, plus date/time and weather overlays
 - 🏠 **Home Assistant**: [companion integration](https://github.com/aitjcize/ha-esp32-photoframe)
 - ⬆️ **Firmware Updates**: over the air from GitHub releases, optionally automatic
@@ -61,10 +60,7 @@ Build and flash this fork from source: see [docs/DEV.md](docs/DEV.md). (The orig
 
 ### 2. Connect it to WiFi
 
-The frame starts a setup hotspot and shows a **Scan to connect WiFi** QR code. Either:
-
-- use the **ESP Frame** app ([App Store](https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB), [Google Play](https://play.google.com/store/apps/details?id=com.aitjcize.espframe)): tap **+** and follow the steps, or
-- scan the QR code with your phone's camera to join the hotspot, then pick your network on the setup page that opens.
+The frame starts a setup hotspot and shows a **Scan to connect WiFi** QR code. Scan it with your phone's camera to join the hotspot, then pick your network on the setup page that opens.
 
 The frame only joins 2.4 GHz networks. [WiFi Setup](docs/WIFI_SETUP.md) has the details, setup from an SD card, and how to change the network later.
 
@@ -72,7 +68,7 @@ The frame only joins 2.4 GHz networks. [WiFi Setup](docs/WIFI_SETUP.md) has the 
 
 Go to `http://photoframe.local` (or the frame's IP address) to add photos. The settings and the firmware update are on a page of their own, `http://photoframe.local/settings`, with a small **Settings** link in the footer, so they are out of the way once the frame is set up. A new frame asks once whether to take its time zone from your phone. The frame is reachable while it is awake; press its wake button if it is sleeping.
 
-**Device password (optional):** off by default. Turn it on under **Settings > General > Advanced** to require a password for the web interface and the API. The image server, the Home Assistant integration and the app then need the same password. It keeps casual visitors on a shared network out; it is not strong protection, since it travels over plain HTTP. See [API.md → Authentication](docs/API.md#authentication), which also explains how to clear a forgotten password.
+**Device password (optional):** off by default. Turn it on under **Settings > General > Advanced** to require a password for the web interface and the API. The image server and the Home Assistant integration then need the same password. It keeps casual visitors on a shared network out; it is not strong protection, since it travels over plain HTTP. See [API.md → Authentication](docs/API.md#authentication), which also explains how to clear a forgotten password.
 
 ### Buttons
 
@@ -153,7 +149,6 @@ The measured palette accounts for the fact that e-paper displays show darker, mo
 |---------|-------------|
 | [**ha-esp32-photoframe**](https://github.com/aitjcize/ha-esp32-photoframe) | Home Assistant integration for control, monitoring, and automation |
 | [**esp32-photoframe-server**](https://github.com/aitjcize/esp32-photoframe-server) | Image server aggregating many photo sources — Gallery uploads, Google Photos, Immich, Synology Photos, Unsplash, Pexels, Telegram bot, URL proxy, and AI generation (OpenAI/Gemini) — with date/time & weather overlays and smart collage. Can be run as a Home Assistant add-on. |
-| [**esp32-photoframe-app**](https://github.com/aitjcize/esp32-photoframe-app) | Mobile companion app for WiFi provisioning and device control. iOS: [App Store](https://apps.apple.com/tw/app/esp-frame/id6762510995?l=en-GB) (USD 2.99, to offset Apple's USD 99/yr developer fee). Android: [Google Play](https://play.google.com/store/apps/details?id=com.aitjcize.espframe) (free); join the [beta testers Google Group](https://groups.google.com/g/esp32-photoframe-app-testers) for early access to new features. |
 | [**epaper-image-convert**](https://github.com/aitjcize/epaper-image-convert) | CLI tool & npm library for e-paper image conversion with advanced dithering |
 
 **Third party:** the [Puppet](https://github.com/balloob/home-assistant-addons/tree/main/puppet) Home Assistant add-on renders a dashboard as an image; use its URL as the frame's auto rotate URL.

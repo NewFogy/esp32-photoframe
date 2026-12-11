@@ -801,10 +801,10 @@ async function performFactoryReset() {
                     density="compact"
                     class="mt-3"
                   >
-                    Enter the same password in the photoframe server, the Home Assistant integration
-                    and the mobile app, or they will stop syncing with this frame; older versions of
-                    them cannot send it at all. It is also sent unencrypted over plain HTTP &mdash;
-                    it guards against casual access on a shared network, not against someone who can
+                    Enter the same password in the photoframe server and the Home Assistant
+                    integration, or they will stop syncing with this frame; older versions of them
+                    cannot send it at all. It is also sent unencrypted over plain HTTP &mdash; it
+                    guards against casual access on a shared network, not against someone who can
                     capture your traffic.
                   </v-alert>
                 </v-expansion-panel-text>

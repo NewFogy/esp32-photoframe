@@ -6,7 +6,6 @@ up from boards.json via boards.py), converts to PNG via rsvg-convert, then uses
 process-cli to dither and produce EPDGZ. Layout adapts to landscape/portrait.
 
 Dependencies:
-  pip install qrcode
   rsvg-convert (librsvg2-bin on Ubuntu, librsvg on macOS)
   node + process-cli (npm ci in process-cli/)
 """
@@ -19,20 +18,8 @@ import subprocess
 import sys
 import tempfile
 
-try:
-    import qrcode
-except ImportError:
-    print("Install qrcode: pip install qrcode")
-    sys.exit(1)
-
 # boards.py lives alongside this script (scripts/ is sys.path[0] when run directly).
 from boards import BOARD_DIMENSIONS, BOARD_DISPLAY_TYPE, BOARD_WAKE_KEY
-
-# App download URL
-APP_URL = "https://aitjcize.github.io/esp32-photoframe/#companion-app"
-
-# QR code module size in SVG units
-QR_MODULE_SIZE = 4
 
 # Layout parameters per orientation (all values are fractions of width or height)
 LAYOUT = {
@@ -43,7 +30,6 @@ LAYOUT = {
         "subtitle_size": 0.035,  # subtitle font size (fraction of height)
         "qr_y": 0.62,  # QR code top edge (fraction of height)
         "qr_size": 0.15,  # QR code size (fraction of width, capped by height)
-        "qr_spacing": 0.30,  # distance between QR centers (fraction of width)
     },
     "portrait": {
         "icon_y": 0.30,  # icon vertical center (fraction of height)
@@ -52,7 +38,6 @@ LAYOUT = {
         "subtitle_size": 0.016,  # subtitle font size (fraction of height)
         "qr_y": 0.55,  # QR code top edge (fraction of height)
         "qr_size": 0.15,  # QR code size (fraction of width, capped by height)
-        "qr_spacing": 0.20,  # gap between QR codes (fraction of width)
     },
 }
 
@@ -60,38 +45,9 @@ LAYOUT = {
 PROCESS_CLI = os.path.join(os.path.dirname(__file__), "..", "process-cli", "cli.js")
 
 
-def generate_qr_svg_path(data: str, module_size: int = QR_MODULE_SIZE) -> tuple:
-    """Generate QR code as SVG path data. Returns (path_d, qr_pixel_size)."""
-    qr = qrcode.QRCode(
-        version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=1,
-        border=0,
-    )
-    qr.add_data(data)
-    qr.make(fit=True)
-    matrix = qr.get_matrix()
-    size = len(matrix)
-
-    path_parts = []
-    for y, row in enumerate(matrix):
-        for x, cell in enumerate(row):
-            if cell:
-                px = x * module_size
-                py = y * module_size
-                path_parts.append(
-                    f"M{px},{py}h{module_size}v{module_size}h-{module_size}z"
-                )
-
-    return " ".join(path_parts), size * module_size
-
-
 def generate_splash_svg(width: int, height: int) -> tuple:
     """Generate splash screen SVG. Returns (svg_content, wifi_qr_x, wifi_qr_y, wifi_qr_size)."""
     is_landscape = width > height
-
-    # Generate app QR code
-    app_qr_path, app_qr_size = generate_qr_svg_path(APP_URL)
 
     L = LAYOUT["landscape" if is_landscape else "portrait"]
 
@@ -99,29 +55,19 @@ def generate_splash_svg(width: int, height: int) -> tuple:
     icon_x = width / 2
     icon_y = height * L["icon_y"]
 
-    qr_scale = min(width * L["qr_size"], height * L["qr_size"]) / app_qr_size
+    # One QR code, in the middle: the firmware draws the Wi-Fi code into this square
+    qr_size = int(min(width, height) * L["qr_size"])
     qr_y = height * L["qr_y"]
+    wifi_qr_x = (width - qr_size) / 2
 
-    if is_landscape:
-        # QR codes positioned symmetrically around center
-        half_spacing = width * L["qr_spacing"] / 2
-        wifi_qr_x = width / 2 - half_spacing - (app_qr_size * qr_scale) / 2
-        app_qr_x = width / 2 + half_spacing - (app_qr_size * qr_scale) / 2
-    else:
-        # QR codes with explicit gap between them
-        gap = width * L["qr_spacing"]
-        total_qr_width = 2 * app_qr_size * qr_scale + gap
-        wifi_qr_x = (width - total_qr_width) / 2
-        app_qr_x = wifi_qr_x + app_qr_size * qr_scale + gap
-
-    label_y = qr_y + app_qr_size * qr_scale + height * (0.06 if is_landscape else 0.03)
+    label_y = qr_y + qr_size + height * (0.06 if is_landscape else 0.03)
     label_size = max(12, height * (0.030 if is_landscape else 0.018))
     title_y = icon_y + icon_scale * 0.55
     title_size = max(18, height * L["title_size"])
     subtitle_size = max(10, height * L["subtitle_size"])
 
     # WiFi QR placeholder dimensions
-    wifi_placeholder_size = int(app_qr_size * qr_scale)
+    wifi_placeholder_size = qr_size
     wifi_placeholder_x = int(wifi_qr_x)
     wifi_placeholder_y = int(qr_y)
 
@@ -161,10 +107,10 @@ def generate_splash_svg(width: int, height: int) -> tuple:
   <!-- Title -->
   <text x="{width / 2}" y="{title_y + title_size * 1.2}" text-anchor="middle"
         font-family="sans-serif" font-size="{title_size}" font-weight="600"
-        fill="#000000">ESP Frame</text>
+        fill="#000000">Photo Frame</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#000000">Free and open source ecosystem for ESP32-based e-paper photo frames</text>
+        fill="#000000">Scan the code with your phone to connect the frame to Wi-Fi</text>
 
   <!-- WiFi QR code placeholder (white background) -->
   <rect x="{wifi_placeholder_x - 4}" y="{wifi_placeholder_y - 4}"
@@ -173,17 +119,6 @@ def generate_splash_svg(width: int, height: int) -> tuple:
   <text x="{wifi_placeholder_x + wifi_placeholder_size / 2}" y="{label_y}"
         text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
         fill="#000000">Scan to connect WiFi</text>
-
-  <!-- App download QR code -->
-  <rect x="{int(app_qr_x) - 4}" y="{int(qr_y) - 4}"
-        width="{wifi_placeholder_size + 8}" height="{wifi_placeholder_size + 8}"
-        rx="4" fill="white"/>
-  <g transform="translate({int(app_qr_x)}, {int(qr_y)}) scale({qr_scale})">
-    <path d="{app_qr_path}" fill="black"/>
-  </g>
-  <text x="{int(app_qr_x) + wifi_placeholder_size / 2}" y="{label_y}"
-        text-anchor="middle" font-family="sans-serif" font-size="{label_size}"
-        fill="#000000">Scan to download app</text>
 
 </svg>"""
     return svg, wifi_placeholder_x, wifi_placeholder_y, wifi_placeholder_size
@@ -320,7 +255,7 @@ def generate_setup_complete_svg(width: int, height: int) -> tuple:
         fill="#000000">Setup Complete!</text>
   <text x="{width / 2}" y="{title_y + title_size * 1.5 + subtitle_size * 1.8}" text-anchor="middle"
         font-family="sans-serif" font-size="{subtitle_size}"
-        fill="#000000">Scan the QR code or use the app to get started</text>
+        fill="#000000">Scan the QR code to get started</text>
 
   <!-- QR code placeholder (white background, firmware fills at runtime) -->
   <rect x="{qr_x - 4}" y="{qr_y_pos - 4}"
