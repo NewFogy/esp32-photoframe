@@ -42,6 +42,7 @@
 #include "tls_error.h"
 #include "url_util.h"
 #include "wifi_manager.h"
+#include "work_guard.h"
 
 static const char *TAG = "utils";
 
@@ -1167,7 +1168,10 @@ const char *rotation_trigger_name(rotation_trigger_t trigger)
     }
 }
 
-esp_err_t trigger_image_rotation(rotation_trigger_t trigger)
+// One rotation at a time. The button task, the rotation timer, the wake path
+// and the web API can all ask for one, and every rotation downloads into and
+// displays from the same .current.* files.
+static esp_err_t rotate_locked(rotation_trigger_t trigger)
 {
     // The panel may not be refreshed again yet (panel_guard.h). Skip before
     // fetching or decoding anything: display_manager would refuse the picture
@@ -1211,6 +1215,21 @@ esp_err_t trigger_image_rotation(rotation_trigger_t trigger)
         result = ESP_OK;
     }
 
+    return result;
+}
+
+esp_err_t trigger_image_rotation(rotation_trigger_t trigger)
+{
+    if (!work_guard_try_lock_staging()) {
+        // Not a failure of the fetch or the network: another rotation (or a
+        // picture upload) is using the staging files. Callers that ran this
+        // for a button press or a timer just drop it; the web API says "busy".
+        ESP_LOGW(TAG, "Skipping the %s rotation: the frame is busy with another picture",
+                 rotation_trigger_name(trigger));
+        return ESP_ERR_INVALID_STATE;
+    }
+    esp_err_t result = rotate_locked(trigger);
+    work_guard_unlock_staging();
     return result;
 }
 

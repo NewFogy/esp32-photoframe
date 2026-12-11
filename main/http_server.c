@@ -49,6 +49,7 @@
 #include "storage.h"
 #include "utils.h"
 #include "wifi_manager.h"
+#include "work_guard.h"
 
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -242,7 +243,12 @@ static esp_err_t auth_gate(httpd_req_t *req)
         httpd_resp_sendstr(req, "{\"error\":\"authentication required\"}");
         return ESP_OK;
     }
-    return ((http_handler_fn) req->user_ctx)(req);
+    // Everything past here may write to storage or drive the panel: sleep
+    // waits until the request is done rather than cutting power mid-way
+    work_guard_begin();
+    esp_err_t handled = ((http_handler_fn) req->user_ctx)(req);
+    work_guard_end();
+    return handled;
 }
 
 // Register a route behind the optional auth gate. The real handler rides in
@@ -535,7 +541,7 @@ static bool refuse_while_panel_cools(httpd_req_t *req)
     return true;
 }
 
-static esp_err_t display_image_direct_handler(httpd_req_t *req)
+static esp_err_t display_image_direct_unlocked(httpd_req_t *req)
 {
     if (!system_ready) {
         httpd_resp_set_status(req, HTTPD_503);
@@ -877,6 +883,20 @@ static esp_err_t delete_image_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+// The upload is written into the .current.* staging files, which a rotation
+// uses too: only one of them at a time
+static esp_err_t display_image_direct_handler(httpd_req_t *req)
+{
+    if (!work_guard_try_lock_staging()) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "The frame is busy with another picture. Try again in a minute.");
+        return ESP_FAIL;
+    }
+    esp_err_t result = display_image_direct_unlocked(req);
+    work_guard_unlock_staging();
+    return result;
+}
+
 static esp_err_t display_image_handler(httpd_req_t *req)
 {
     if (!system_ready) {
@@ -1119,6 +1139,11 @@ static esp_err_t rotate_handler(httpd_req_t *req)
 
     // Synchronous rotation as requested by maintainer
     esp_err_t rotated = trigger_image_rotation(ROTATION_TRIGGER_API);
+    if (rotated == ESP_ERR_INVALID_STATE) {
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "The frame is busy with another picture. Try again in a minute.");
+        return ESP_FAIL;
+    }
     if (rotated == ESP_OK) {
         // The server answered. A timer wake whose own fetch just failed keeps
         // this server up for the HA/config window, and the backoff that

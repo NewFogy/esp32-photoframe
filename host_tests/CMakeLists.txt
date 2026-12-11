@@ -160,6 +160,27 @@ target_include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/../main
 )
 
+# The staging lock and the in-flight count (threads: it is used from several tasks)
+find_package(Threads REQUIRED)
+add_executable(
+  work_guard_test
+  test_work_guard.cpp
+  ../main/work_guard.c
+)
+
+target_link_libraries(
+  work_guard_test
+  GTest::gtest_main
+  Threads::Threads
+)
+
+target_include_directories(
+  work_guard_test
+  PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../main
+)
+
 # Random rotation picks during the album walk instead of listing every path (#165)
 add_executable(
   image_pick_test
@@ -297,6 +318,7 @@ gtest_discover_tests(wake_schedule_test)
 gtest_discover_tests(http_auth_test)
 gtest_discover_tests(network_backoff_test)
 gtest_discover_tests(panel_guard_test)
+gtest_discover_tests(work_guard_test)
 gtest_discover_tests(image_pick_test)
 gtest_discover_tests(crash_record_test)
 gtest_discover_tests(epaper_row_test)

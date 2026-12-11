@@ -29,6 +29,7 @@
 #include "utils.h"
 #include "wake_policy.h"
 #include "wifi_manager.h"
+#include "work_guard.h"
 
 // RTC memory to store expected wakeup time (persists across deep sleep)
 RTC_DATA_ATTR static time_t expected_wakeup_time = 0;
@@ -205,6 +206,13 @@ static void sleep_timer_task(void *arg)
                     ESP_LOGI(TAG, "Auto-sleep countdown: %ld seconds remaining", remaining_sec);
                     last_log_time = now;
                 }
+            } else if (work_guard_busy()) {
+                // An upload, a download or a refresh is still running: cutting
+                // power now would leave a half-written file or a half-drawn
+                // panel. Start the countdown again.
+                ESP_LOGI(TAG, "Sleep timeout reached with %d operation(s) in flight; waiting",
+                         work_guard_in_flight());
+                next_sleep_time = 0;
             } else {
                 // Time to sleep
                 ESP_LOGI(TAG, "Sleep timeout reached, entering deep sleep");
@@ -408,8 +416,36 @@ esp_err_t power_manager_init(void)
     return ESP_OK;
 }
 
+// Sleep cuts the power, so work in flight finishes first: an upload being
+// written, a picture being fetched, a panel refresh. Bounded, so one stuck
+// request cannot keep the frame awake for good.
+#define SLEEP_IDLE_WAIT_MAX_MS (150 * 1000)
+static void wait_for_work_to_finish(void)
+{
+    int waited_ms = 0;
+    while (work_guard_busy() && waited_ms < SLEEP_IDLE_WAIT_MAX_MS) {
+        if (waited_ms == 0) {
+            ESP_LOGI(TAG, "Waiting for %d operation(s) in flight before sleeping",
+                     work_guard_in_flight());
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
+        waited_ms += 500;
+    }
+    if (work_guard_busy()) {
+        ESP_LOGW(TAG, "Still busy after %d s; sleeping anyway", SLEEP_IDLE_WAIT_MAX_MS / 1000);
+    }
+
+    // A panel refresh that is not one of the guarded operations (a splash
+    // screen) holds the display lock; taking it waits for that refresh to end.
+    // It is never released: the chip is about to sleep.
+    if (display_manager_lock() != ESP_OK) {
+        ESP_LOGW(TAG, "The panel is still busy; sleeping anyway");
+    }
+}
+
 void power_manager_enter_sleep(void)
 {
+    wait_for_work_to_finish();
     power_manager_disable_auto_light_sleep();
 
     // How long this wake kept the chip up: the number that battery life

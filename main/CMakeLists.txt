@@ -46,6 +46,7 @@ set(SOURCES
     "url_util.c"
     "version.c"
     "wake_policy.c"
+    "work_guard.c"
     "wifi_qr.c"
     "wifi_manager.c"
     "wifi_provisioning.c"
