@@ -15,17 +15,27 @@ const SYNC = {
   refresh_in: 0,
 };
 
+const used = [];
+
 function storeWith(routes = {}) {
   setActivePinia(createPinia());
   const fetch = fakeFetch({ "GET /api/sync": SYNC, ...routes });
   vi.stubGlobal("fetch", fetch);
-  return { store: useSyncStore(), fetch };
+  const store = useSyncStore();
+  used.push(store);
+  return { store, fetch };
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
+  // A store that is still busy keeps a timer and a pagehide listener
+  for (const store of used.splice(0)) {
+    store.setQueueBusy(false);
+    store.setEditorBusy(false);
+    store.stopPolling();
+  }
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -53,8 +63,9 @@ describe("sync store: state", () => {
     await store.refresh();
     vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": new TypeError("Failed to fetch") }));
     await store.refresh();
+    await store.refresh();
     expect(store.unreachable).toBe(true);
-    expect(store.active).toBe(true);
+    expect(store.active).toBe(true); // what was last known stays
   });
 
   it("ignores a web page answered in place of the state", async () => {
@@ -95,7 +106,9 @@ describe("sync store: the page's busy report", () => {
   it("reports not busy once, and stops repeating, when the queue is done", async () => {
     const { store, fetch } = storeWith();
     store.setQueueBusy(true);
+    await vi.advanceTimersByTimeAsync(0);
     store.setQueueBusy(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(fetch.to("POST /api/sync/busy").map((c) => c.body)).toEqual([
       { busy: true },
       { busy: false },
@@ -129,6 +142,118 @@ describe("sync store: the page's busy report", () => {
     fetch.reset();
     store.setQueueBusy(true);
     expect(fetch.to("POST /api/sync/busy")).toHaveLength(0);
+  });
+});
+
+describe("sync store: what is busy", () => {
+  it("is busy while either the queue or the editor is, and reports once for both", async () => {
+    const { store, fetch } = storeWith();
+    store.setQueueBusy(true);
+    store.setEditorBusy(true);
+    expect(store.queueBusy).toBe(true);
+    expect(fetch.to("POST /api/sync/busy")).toHaveLength(1); // the editor added nothing new
+
+    store.setQueueBusy(false);
+    expect(store.queueBusy).toBe(true); // the editor still has a photo
+    expect(fetch.to("POST /api/sync/busy")).toHaveLength(1);
+
+    store.setEditorBusy(false);
+    expect(store.queueBusy).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch.to("POST /api/sync/busy").map((c) => c.body.busy)).toEqual([true, false]);
+  });
+
+  it("says what is holding End Sync back", async () => {
+    const { store } = storeWith();
+    await store.refresh();
+    store.setEditorBusy(true);
+    expect(store.blockedReason).toBe("A photo is still open for editing.");
+    expect(store.canEnd).toBe(false);
+    store.setQueueBusy(true);
+    expect(store.blockedReason).toBe("Photos are still being prepared or sent.");
+  });
+
+  it("keeps reporting after polling stops: the heartbeat belongs to the work", async () => {
+    const { store, fetch } = storeWith();
+    store.startPolling();
+    store.setQueueBusy(true);
+    store.stopPolling();
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(fetch.to("POST /api/sync/busy")).toHaveLength(1);
+    store.setQueueBusy(false);
+  });
+
+  it("sends the reports one at a time and the latest last", async () => {
+    // The first report is slow to be answered; a busy -> idle -> busy flip meanwhile
+    let release;
+    const first = new Promise((resolve) => (release = resolve));
+    let calls = 0;
+    const { store, fetch } = storeWith({
+      "POST /api/sync/busy": async () => {
+        if (++calls === 1) await first;
+        return { status: "success" };
+      },
+    });
+    store.setQueueBusy(true);
+    store.setQueueBusy(false);
+    store.setQueueBusy(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch.to("POST /api/sync/busy")).toHaveLength(1); // the rest wait their turn
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    // Not busy was superseded: only the first and the latest go out
+    expect(fetch.to("POST /api/sync/busy").map((c) => c.body.busy)).toEqual([true, true]);
+    store.setQueueBusy(false);
+  });
+
+  it("tells the frame it is no longer busy when the tab goes away", async () => {
+    const { store, fetch } = storeWith();
+    store.setQueueBusy(true);
+    fetch.reset();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0]).toMatchObject({ method: "POST", path: "/api/sync/busy" });
+    expect(fetch.calls[0].body).toEqual({ busy: false });
+    expect(fetch.mock.calls[0][1].keepalive).toBe(true);
+
+    // Not once the work is done: nothing to take back
+    store.setQueueBusy(false);
+    fetch.reset();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(fetch.calls).toHaveLength(0);
+  });
+});
+
+describe("sync store: an unreachable frame", () => {
+  it("is taken as unreachable after two failed polls in a row, and clears on an answer", async () => {
+    const { store } = storeWith({ "GET /api/sync": new TypeError("Failed to fetch") });
+    await store.refresh();
+    expect(store.unreachable).toBe(false); // one blip is not enough
+    await store.refresh();
+    expect(store.unreachable).toBe(true);
+
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": SYNC }));
+    await store.refresh();
+    expect(store.unreachable).toBe(false);
+  });
+
+  it("gives each request a time limit", async () => {
+    const { store, fetch } = storeWith();
+    await store.refresh();
+    expect(fetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("forgets a requested end when the sync is over", async () => {
+    const { store } = storeWith({
+      "POST /api/sync/end": { status: "ending" },
+      "GET /api/sync": SYNC,
+    });
+    await store.endSync();
+    expect(store.ending).toBe(true);
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": { ...SYNC, active: false } }));
+    await store.refresh();
+    expect(store.ending).toBe(false);
   });
 });
 
@@ -214,6 +339,28 @@ describe("sync store: polling", () => {
     store.startPolling();
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch.to("GET /api/sync")).toHaveLength(1);
+    store.stopPolling();
+  });
+
+  it("stops watching a frame that has no sync", async () => {
+    const { store, fetch } = storeWith({ "GET /api/sync": textResponse("no", 404) });
+    store.startPolling();
+    await vi.advanceTimersByTimeAsync(0);
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(fetch.to("GET /api/sync")).toHaveLength(0);
+  });
+
+  it("does not run two poll chains after a quick stop and start", async () => {
+    const { store, fetch } = storeWith();
+    store.startPolling();
+    await vi.advanceTimersByTimeAsync(0);
+    store.stopPolling();
+    store.startPolling();
+    await vi.advanceTimersByTimeAsync(0);
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(fetch.to("GET /api/sync")).toHaveLength(3); // one chain, every 3 s
     store.stopPolling();
   });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import UploadQueue from "./UploadQueue.vue";
-import { useUploadsStore } from "../stores";
+import { useAppStore, useUploadsStore } from "../stores";
 import { flushPromises, mountApp } from "../test/mount.js";
 
 function mountedWith(items) {
@@ -69,6 +69,45 @@ describe("UploadQueue", () => {
     const retry = wrapper.findAll("button").find((b) => b.text() === "Retry");
     await retry.trigger("click");
     expect(uploads.retry).toHaveBeenCalledWith(2);
+  });
+
+  it("shows which album each photo is going to", async () => {
+    const { wrapper } = mountedWith([
+      { ...item(1, "a.jpg", "waiting"), album: "Holiday" },
+      { ...item(2, "b.jpg", "saved"), album: "Family" },
+    ]);
+    await flushPromises();
+    const rows = wrapper.findAll("[data-state]");
+    expect(rows[0].text()).toContain("to Holiday");
+    expect(rows[1].text()).toContain("to Family");
+  });
+
+  it("warns when photos are going to an album that is in storage", async () => {
+    const { wrapper } = mountedWith([
+      { ...item(1, "a.jpg", "waiting"), album: "Holiday" },
+      { ...item(2, "b.jpg", "uploading"), album: "Default" },
+    ]);
+    const app = useAppStore();
+    app.albums = [
+      { name: "Holiday", enabled: false },
+      { name: "Default", enabled: true },
+    ];
+    await flushPromises();
+    expect(wrapper.text()).toContain("Holiday is in storage");
+    expect(wrapper.text()).not.toContain("Default is in storage");
+  });
+
+  it("says nothing about albums that are on display, or photos already saved", async () => {
+    const { wrapper } = mountedWith([{ ...item(1, "a.jpg", "saved"), album: "Holiday" }]);
+    useAppStore().albums = [{ name: "Holiday", enabled: false }];
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("in storage");
+  });
+
+  it("names the photo on each Retry button", async () => {
+    const { wrapper } = mountedWith([item(1, "bad.jpg", "failed", "no")]);
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Retry bad.jpg"]').exists()).toBe(true);
   });
 
   it("lets a waiting or finished photo be removed, and not one in progress", async () => {

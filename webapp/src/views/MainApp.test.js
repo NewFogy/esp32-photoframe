@@ -197,4 +197,71 @@ describe("MainApp", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch.to("POST /api/keep_alive")).toHaveLength(2);
   });
+
+  it("looks at the sync state at once when the tab comes back", async () => {
+    const { fetch } = frame(INFO, { "GET /api/sync": { active: false } });
+    await mounted();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    fetch.reset();
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch.to("GET /api/sync")).toHaveLength(1);
+  });
+
+  it("asks again for the settings that did not load, until they do", async () => {
+    let ready = false;
+    const { fetch } = frame(INFO, {
+      "GET /api/config": () => (ready ? { device_name: "Hall" } : textResponse("busy", 503)),
+      "GET /api/settings/processing": () => (ready ? { exposure: 1 } : textResponse("busy", 503)),
+    });
+    await mounted();
+    const settings = useSettingsStore();
+    expect(settings.deviceSettingsLoaded).toBe(false);
+    expect(settings.processingLoaded).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch.to("GET /api/config")).toHaveLength(2);
+    expect(settings.deviceSettingsLoaded).toBe(false);
+
+    ready = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(settings.deviceSettingsLoaded).toBe(true);
+    expect(settings.processingLoaded).toBe(true);
+
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(fetch.to("GET /api/config")).toHaveLength(0); // loaded: it stops asking
+  });
+
+  it("starts no timers if it is left before its first loads are done", async () => {
+    let answer;
+    const { fetch } = frame(INFO, {
+      "GET /api/system-info": () => new Promise((resolve) => (answer = resolve)),
+    });
+    const wrapper = mountApp(MainApp, { global: { stubs }, attachTo: document.body });
+    await vi.advanceTimersByTimeAsync(0);
+    wrapper.unmount(); // the frame has not answered yet
+    answer(new Response(JSON.stringify(INFO), { headers: { "content-type": "application/json" } }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch.to("GET /api/sync")).toHaveLength(0);
+    expect(fetch.to("GET /api/battery")).toHaveLength(0);
+    expect(fetch.to("GET /api/config")).toHaveLength(0);
+  });
+
+  it("stops refreshing the battery when it is left", async () => {
+    const { fetch } = frame();
+    const wrapper = await mounted();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetch.to("GET /api/battery").length).toBeGreaterThanOrEqual(2);
+    wrapper.unmount();
+    fetch.reset();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(fetch.to("GET /api/battery")).toHaveLength(0);
+  });
 });

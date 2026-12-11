@@ -39,6 +39,11 @@ export const useUploadsStore = defineStore("uploads", () => {
   // What the dither needs from the page's settings, read when a photo's turn
   // comes, so a change of settings applies to the photos not yet prepared
   async function context() {
+    // Photos dithered with settings that did not load would come out wrong
+    // (the default palette and orientation), with nothing to show it
+    if (!settings.deviceSettingsLoaded || !settings.processingLoaded) {
+      throw new Error("The frame's settings have not loaded yet. Reload the page and try again.");
+    }
     imageProcessor ??= await import("@aitjcize/epaper-image-convert");
     const palette = app.isGrayscale
       ? imageProcessor.makeGrayscale({
@@ -81,8 +86,10 @@ export const useUploadsStore = defineStore("uploads", () => {
       window.addEventListener("beforeunload", warnBeforeLeaving);
     } else {
       window.removeEventListener("beforeunload", warnBeforeLeaving);
-      // Photos were saved: show them, and the storage they use
+      // Photos were saved: show them, the storage they use, and the albums (a
+      // photo for an album that was deleted meanwhile has made it again)
       app.loadSystemInfo();
+      app.loadAlbums();
       app.loadImages(app.selectedAlbum);
     }
   }

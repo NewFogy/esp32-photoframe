@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAppStore, useSettingsStore, useSyncStore } from "../stores";
 import AppHeader from "../components/AppHeader.vue";
 import AlbumGallery from "../components/AlbumGallery.vue";
@@ -12,9 +12,14 @@ const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const syncStore = useSyncStore();
 
+// Set when the page is left: what is still being awaited must not start timers
+let unmounted = false;
+let batteryInterval = null;
+
 onMounted(async () => {
   // Load system info first to check for SD card
   await appStore.loadSystemInfo();
+  if (unmounted) return;
 
   // Is a sync (started with the wake button) running on the frame?
   syncStore.startPolling();
@@ -26,25 +31,40 @@ onMounted(async () => {
     settingsStore.loadDeviceSettings(),
     settingsStore.loadPalette(),
   ]);
+  if (unmounted) return;
   appStore.selectAlbum("Default");
 
   // Refresh battery every 30s
-  setInterval(() => appStore.loadBatteryStatus(), 30000);
+  batteryInterval = setInterval(() => appStore.loadBatteryStatus(), 30000);
 
-  // If the frame's details did not load (it was busy, or its Wi-Fi blinked),
-  // keep trying: without them the page cannot tell where photos can go
-  systemInfoRetry = setInterval(async () => {
-    if (!appStore.systemInfoFailed) return;
-    await appStore.loadSystemInfo();
-    if (!appStore.systemInfoFailed) {
+  // If anything the page needs did not load (the frame was busy, or its Wi-Fi
+  // blinked), keep trying: without the details the page cannot tell where
+  // photos can go, and without the settings it would save or dither with
+  // defaults
+  loadRetry = setInterval(async () => {
+    const retries = [];
+    if (appStore.systemInfoFailed) retries.push(appStore.loadSystemInfo());
+    if (!settingsStore.deviceSettingsLoaded) retries.push(settingsStore.loadDeviceSettings());
+    if (!settingsStore.processingLoaded) retries.push(settingsStore.loadSettings());
+    await Promise.all(retries);
+  }, LOAD_RETRY_MS);
+});
+
+const LOAD_RETRY_MS = 5000;
+let loadRetry = null;
+
+// However the details come to load again (the retry above, "Try now", the end
+// of a batch), the albums and photos asked for in the meantime were answered
+// without knowing where the photos are kept: ask again
+watch(
+  () => appStore.systemInfoFailed,
+  (failed, wasFailed) => {
+    if (wasFailed && !failed) {
       appStore.loadAlbums();
       appStore.loadImages(appStore.selectedAlbum);
     }
-  }, SYSTEM_INFO_RETRY_MS);
-});
-
-const SYSTEM_INFO_RETRY_MS = 5000;
-let systemInfoRetry = null;
+  }
+);
 
 // Keep the device awake while the webapp is open and focused.
 // Pause polling when the tab is hidden, and ping immediately on re-focus.
@@ -99,6 +119,8 @@ function stopKeepAlive() {
 function handleVisibilityChange() {
   if (document.visibilityState === "visible") {
     startKeepAlive();
+    // Back from another app: what was missed, now (a phone freezes the page)
+    syncStore.refresh();
   } else {
     // Don't poll while hidden/unfocused.
     stopKeepAlive();
@@ -114,7 +136,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  clearInterval(systemInfoRetry);
+  unmounted = true;
+  clearInterval(loadRetry);
+  clearInterval(batteryInterval);
   syncStore.stopPolling();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   stopKeepAlive();

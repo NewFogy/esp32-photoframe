@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SyncBanner from "./SyncBanner.vue";
-import { useSyncStore } from "../stores";
+import { useSyncStore, useUploadsStore } from "../stores";
 import { fakeFetch, jsonResponse, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
 
@@ -82,6 +82,56 @@ describe("SyncBanner", () => {
     await flushPromises();
     expect(endButton(wrapper).attributes("disabled")).toBeDefined();
     expect(wrapper.text()).toContain("Photos are still being prepared or sent.");
+  });
+
+  it("is a region, not an alert that interrupts a screen reader", async () => {
+    const { wrapper } = await mounted();
+    const banner = wrapper.find(".sync-banner");
+    expect(banner.attributes("role")).toBe("region");
+    expect(banner.attributes("aria-label")).toBe("Sync with the frame");
+  });
+
+  it("warns that photos which failed are left behind, and still lets the sync end", async () => {
+    const { wrapper } = await mounted();
+    const uploads = useUploadsStore();
+    uploads.items = [
+      { id: 1, name: "a.jpg", state: "saved" },
+      { id: 2, name: "b.jpg", state: "failed", error: "no" },
+      { id: 3, name: "c.jpg", state: "failed", error: "no" },
+    ];
+    await flushPromises();
+    expect(wrapper.text()).toContain("2 photos did not go through and will be left behind");
+    expect(endButton(wrapper).attributes("disabled")).toBeUndefined();
+
+    uploads.items = [{ id: 2, name: "b.jpg", state: "failed", error: "no" }];
+    await flushPromises();
+    expect(wrapper.text()).toContain("1 photo did not go through");
+  });
+
+  it("says the frame cannot be reached, and disables End Sync, when it stops answering", async () => {
+    const { wrapper } = await mounted();
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": new TypeError("Failed to fetch") }));
+    const sync = useSyncStore();
+    await sync.refresh();
+    await sync.refresh();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Cannot reach the frame");
+    expect(endButton(wrapper).attributes("disabled")).toBeDefined();
+  });
+
+  it("says the sync is over when the frame goes quiet while ending", async () => {
+    const { wrapper } = await mounted({ ...SYNC, ending: true, can_end: false, refresh_in: 40 });
+    vi.stubGlobal("fetch", fakeFetch({ "GET /api/sync": new TypeError("Failed to fetch") }));
+    const sync = useSyncStore();
+    await sync.refresh();
+    await sync.refresh();
+    await flushPromises();
+    expect(wrapper.text()).toContain("The frame has probably gone to sleep. The sync is over.");
+  });
+
+  it("does not announce the countdown every second", async () => {
+    const { wrapper } = await mounted({ ...SYNC, ending: true, can_end: false, refresh_in: 90 });
+    expect(wrapper.find("[aria-live]").exists()).toBe(false);
   });
 
   it("ends the sync when End Sync is tapped", async () => {

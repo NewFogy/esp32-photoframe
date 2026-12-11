@@ -6,6 +6,20 @@ import { IDENTITY, orientCanvas } from "./orientation";
 import { uploadBaseName } from "./uploadName";
 
 export const THUMBNAIL_MAX_DIM = 400;
+// The frame stops an upload after 120 s; a little longer than that, then give up
+export const UPLOAD_TIMEOUT_MS = 130000;
+
+// An error whose message is already written for the person
+export class PhotoError extends Error {}
+
+// A canvas keeps its pixels until the browser collects it, and a phone has a
+// small budget for them: zero it once it is not needed
+function releaseCanvas(canvas) {
+  if (canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
 
 export function unreadableMessage(file) {
   return /\.hei[cf]$/i.test(file.name)
@@ -29,9 +43,18 @@ export async function decodePhoto(file, maxDim) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(img.width * scale));
     canvas.height = Math.max(1, Math.round(img.height * scale));
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      // The browser would not give a canvas: it is out of memory, not the photo's fault
+      releaseCanvas(canvas);
+      throw new PhotoError(
+        "The browser has no memory left to read this photo. Close other tabs and try again."
+      );
+    }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return canvas;
   } finally {
+    // The decoded bitmap goes with the image
     URL.revokeObjectURL(url);
   }
 }
@@ -56,41 +79,59 @@ export async function preparePhoto(file, ctx, deps = {}) {
   try {
     // Twice the panel is plenty for the resize to look right
     source = await decode(file, 2 * Math.max(displayWidth, displayHeight));
-  } catch {
-    throw new Error(unreadableMessage(file));
+  } catch (error) {
+    throw error instanceof PhotoError ? error : new Error(unreadableMessage(file));
   }
 
-  const result = imageProcessor.processImage(orientCanvas(source, IDENTITY), {
-    displayWidth,
-    displayHeight,
-    palette: ctx.palette,
-    params: ctx.params,
-    orientation: ctx.orientation,
-    scaleMode: "cover",
-    backgroundColor: "white",
-    usePerceivedOutput: false,
-  });
+  let result;
+  let thumbCanvas;
+  try {
+    result = imageProcessor.processImage(orientCanvas(source, IDENTITY), {
+      displayWidth,
+      displayHeight,
+      palette: ctx.palette,
+      params: ctx.params,
+      orientation: ctx.orientation,
+      scaleMode: "cover",
+      backgroundColor: "white",
+      usePerceivedOutput: false,
+    });
 
-  const compressed = await imageProcessor.createEPDGZ(result.canvas, {
-    grayscale: ctx.grayscale,
-  });
-  const thumbCanvas = imageProcessor.generateThumbnail(result.originalCanvas, THUMBNAIL_MAX_DIM);
-  const thumbnailBlob = await new Promise((resolve) => {
-    thumbCanvas.toBlob(resolve, "image/jpeg", 0.85);
-  });
+    const compressed = await imageProcessor.createEPDGZ(result.canvas, {
+      grayscale: ctx.grayscale,
+    });
+    thumbCanvas = imageProcessor.generateThumbnail(result.originalCanvas, THUMBNAIL_MAX_DIM);
+    const thumbnailBlob = await new Promise((resolve) => {
+      thumbCanvas.toBlob(resolve, "image/jpeg", 0.85);
+    });
+    if (!thumbnailBlob) {
+      throw new PhotoError("A preview of this photo could not be made. Try it again.");
+    }
 
-  const baseName = uploadBaseName(file.name, now);
-  return {
-    rawBlob: new Blob([compressed], { type: "application/gzip" }),
-    rawFilename: `${baseName}.epdgz`,
-    thumbnailBlob,
-    thumbFilename: `${baseName}.jpg`,
-  };
+    const baseName = uploadBaseName(file.name, now);
+    return {
+      rawBlob: new Blob([compressed], { type: "application/gzip" }),
+      rawFilename: `${baseName}.epdgz`,
+      thumbnailBlob,
+      thumbFilename: `${baseName}.jpg`,
+    };
+  } finally {
+    // Every photo in a batch makes several canvases; do not let them pile up
+    releaseCanvas(source);
+    releaseCanvas(result?.canvas);
+    releaseCanvas(result?.originalCanvas);
+    releaseCanvas(thumbCanvas);
+  }
 }
 
 // Send a prepared photo to an album. Throws an Error with a sentence for the
 // person: the frame's refusal, or that it could not be reached.
-export async function uploadPrepared(prepared, album, fetchFn = fetch) {
+export async function uploadPrepared(
+  prepared,
+  album,
+  fetchFn = fetch,
+  timeoutMs = UPLOAD_TIMEOUT_MS
+) {
   const form = new FormData();
   form.append("image", prepared.rawBlob, prepared.rawFilename);
   form.append("thumbnail", prepared.thumbnailBlob, prepared.thumbFilename);
@@ -100,8 +141,14 @@ export async function uploadPrepared(prepared, album, fetchFn = fetch) {
     response = await fetchFn(`/api/upload?album=${encodeURIComponent(album)}`, {
       method: "POST",
       body: form,
+      // A frame that dropped off Wi-Fi mid-upload never answers; without a
+      // limit the photo would stay "uploading" for ever and hold the sync open
+      signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
+  } catch (error) {
+    if (error && error.name === "TimeoutError") {
+      throw new Error("The frame took too long to answer. Check that it is awake and try again.");
+    }
     // A sleeping frame or a dropped Wi-Fi link
     throw new Error("Could not reach the frame. Check that it is awake and try again.");
   }

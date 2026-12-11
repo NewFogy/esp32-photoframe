@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import ImageUpload from "./ImageUpload.vue";
-import { useAppStore, useSettingsStore, useUploadsStore } from "../stores";
+import { useAppStore, useSettingsStore, useSyncStore, useUploadsStore } from "../stores";
 import { fakeFetch, jsonResponse, textResponse } from "../test/fakeFetch.js";
 import { installFakeCanvas } from "../test/canvas.js";
 import { mountApp } from "../test/mount.js";
@@ -214,6 +214,45 @@ describe("uploading", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(app.systemInfoFailed).toBe(false); // the mocked frame answered
     expect(wrapper.find(".upload-zone").exists()).toBe(true);
+  });
+
+  describe("with the sync", () => {
+    it("is busy for the sync while a photo is open for editing, and not otherwise", async () => {
+      const { wrapper } = await mounted();
+      const sync = useSyncStore();
+      expect(sync.queueBusy).toBe(false);
+      await choosePhoto(wrapper);
+      expect(sync.queueBusy).toBe(true);
+      expect(sync.blockedReason).toBe("A photo is still open for editing.");
+
+      await button(wrapper, "Cancel").trigger("click");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sync.queueBusy).toBe(false);
+    });
+
+    it("lets go when the card goes away", async () => {
+      const { wrapper } = await mounted();
+      const sync = useSyncStore();
+      await choosePhoto(wrapper);
+      expect(sync.queueBusy).toBe(true);
+      wrapper.unmount();
+      expect(sync.queueBusy).toBe(false);
+    });
+
+    it.each([
+      ["ending", { ending: true }],
+      ["done", { done: true }],
+    ])("takes no photos once the sync is %s", async (_name, state) => {
+      const { wrapper } = await mounted();
+      const sync = useSyncStore();
+      sync.state = { active: true, ending: false, done: false, ...state };
+      const uploads = useUploadsStore();
+      uploads.enqueue = vi.fn();
+      await choosePhoto(wrapper);
+      expect(wrapper.find(".image-processing").exists()).toBe(false);
+      expect(snackbar()).toContain("The sync is ending");
+      expect(uploads.enqueue).not.toHaveBeenCalled();
+    });
   });
 
   describe("several photos at once", () => {

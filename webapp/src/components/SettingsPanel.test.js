@@ -77,6 +77,7 @@ describe("SettingsPanel save gate", () => {
   ])("%j blocks saving with %j", async (patch, blocker) => {
     const { setup } = await mounted();
     useSettingsStore().deviceSettingsLoaded = true;
+    useSettingsStore().processingLoaded = true;
     Object.assign(useSettingsStore().deviceSettings, patch);
     await vi.advanceTimersByTimeAsync(0);
     expect(setup.saveBlocker).toMatch(blocker ? new RegExp(`^${blocker}`) : /^$/);
@@ -103,10 +104,15 @@ describe("SettingsPanel save gate", () => {
   it("stops blocking once the settings have loaded", async () => {
     const { setup } = await mounted({
       "GET /api/config": { device_name: "Hall Way", timezone: "UTC0", rotate_cron: ["0 */12 *"] },
+      "GET /api/settings/processing": { exposure: 1 },
     });
     const store = useSettingsStore();
     await store.loadDeviceSettings();
+    // The processing settings are still missing: saving would send them all
+    expect(setup.saveBlocker).toMatch(/^The frame's settings have not loaded/);
+    await store.loadSettings();
     expect(store.deviceSettingsLoaded).toBe(true);
+    expect(store.processingLoaded).toBe(true);
     expect(setup.saveBlocker).toBe("");
   });
 });

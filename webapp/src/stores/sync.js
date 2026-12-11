@@ -10,18 +10,36 @@ const POLL_MS = 3000;
 const POLL_ENDING_MS = 1000; // a countdown to show
 // The frame counts a report for 30 s; repeat well inside that
 const HEARTBEAT_MS = 10000;
+// A request to the frame that has not answered by now is not going to
+const REQUEST_TIMEOUT_MS = 5000;
+// After this many failed polls in a row the frame is taken to be unreachable
+const UNREACHABLE_AFTER = 2;
+
+function withTimeout(init = {}, ms = REQUEST_TIMEOUT_MS) {
+  return typeof AbortSignal !== "undefined" && AbortSignal.timeout
+    ? { ...init, signal: AbortSignal.timeout(ms) }
+    : init;
+}
 
 export const useSyncStore = defineStore("sync", () => {
   const state = ref(null); // the last GET /api/sync, null until read
   const supported = ref(true); // false on a frame without sync (older firmware)
-  const unreachable = ref(false);
-  const queueBusy = ref(false); // photos are being prepared or sent
+  const failedPolls = ref(0);
+  // Things on this page that are busy; the sync is not ended under any of them
+  const busySources = ref({ queue: false, editor: false });
   const endError = ref("");
   const endRequested = ref(false); // End Sync accepted, until the frame says so too
 
   let polling = false;
+  let generation = 0; // a poll chain from an earlier start must not go on
   let pollTimer = null;
   let heartbeatTimer = null;
+  let sendPending = null; // the latest busy report not yet sent
+  let sending = false;
+
+  const unreachable = computed(() => failedPolls.value >= UNREACHABLE_AFTER);
+  const busy = computed(() => busySources.value.queue || busySources.value.editor);
+  const queueBusy = busy; // the name the page has always used for it
 
   const active = computed(() => !!state.value?.active);
   const ending = computed(() => !!state.value?.ending || endRequested.value);
@@ -33,7 +51,8 @@ export const useSyncStore = defineStore("sync", () => {
 
   // Why End Sync is not available right now, in words; "" when it is
   const blockedReason = computed(() => {
-    if (queueBusy.value) return "Photos are still being prepared or sent.";
+    if (busySources.value.queue) return "Photos are still being prepared or sent.";
+    if (busySources.value.editor) return "A photo is still open for editing.";
     switch (state.value?.blocked) {
       case "uploading":
         return "A photo is still being saved.";
@@ -43,11 +62,11 @@ export const useSyncStore = defineStore("sync", () => {
         return "";
     }
   });
-  const canEnd = computed(() => !!state.value?.can_end && !queueBusy.value && !ending.value);
+  const canEnd = computed(() => !!state.value?.can_end && !busy.value && !ending.value);
 
   async function refresh() {
     try {
-      const response = await fetch("/api/sync");
+      const response = await fetch("/api/sync", withTimeout());
       if (response.status === 404) {
         supported.value = false;
         state.value = null;
@@ -58,43 +77,88 @@ export const useSyncStore = defineStore("sync", () => {
       }
       state.value = await response.json();
       supported.value = true;
-      unreachable.value = false;
-      if (state.value.ending) endRequested.value = false;
+      failedPolls.value = 0;
+      if (state.value.ending || !state.value.active) endRequested.value = false;
     } catch {
-      unreachable.value = true;
+      failedPolls.value++;
     }
   }
 
-  async function sendBusy(busy) {
-    if (!supported.value) return;
+  // Busy reports go one at a time, the latest state last: two in flight could
+  // reach the frame in either order and leave it believing the older one
+  async function flushBusy() {
+    if (sending) return;
+    sending = true;
     try {
-      await fetch("/api/sync/busy", {
+      while (sendPending !== null) {
+        const value = sendPending;
+        sendPending = null;
+        try {
+          await fetch(
+            "/api/sync/busy",
+            withTimeout({
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ busy: value }),
+            })
+          );
+        } catch {
+          // The next report tries again; the frame lets a lapsed one go on its own
+        }
+      }
+    } finally {
+      sending = false;
+    }
+  }
+
+  function sendBusy(value) {
+    if (!supported.value) return;
+    sendPending = value;
+    flushBusy();
+  }
+
+  // The tab is going away: say so, or the frame waits out the report's 30 s
+  function onPageHide() {
+    try {
+      fetch("/api/sync/busy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ busy }),
+        body: JSON.stringify({ busy: false }),
+        keepalive: true,
       });
     } catch {
-      // The next report tries again; the frame lets a lapsed one go on its own
+      // nothing more can be done
     }
   }
 
-  // The queue tells the store when it starts and stops having work
-  function setQueueBusy(busy) {
-    if (queueBusy.value === busy) return;
-    queueBusy.value = busy;
+  function setBusy(source, value) {
+    if (busySources.value[source] === value) return;
+    const wasBusy = busy.value;
+    busySources.value = { ...busySources.value, [source]: value };
+    if (busy.value === wasBusy) return; // another source keeps it busy (or idle)
+
+    // The heartbeat lives as long as something is busy, not as long as polling
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
-    sendBusy(busy);
-    if (busy) {
+    sendBusy(busy.value);
+    if (busy.value) {
       heartbeatTimer = setInterval(() => sendBusy(true), HEARTBEAT_MS);
+      window.addEventListener("pagehide", onPageHide);
+    } else {
+      window.removeEventListener("pagehide", onPageHide);
     }
   }
+
+  // The upload queue (several photos at once) and the photo editor tell the
+  // store when they start and stop having work
+  const setQueueBusy = (value) => setBusy("queue", value);
+  const setEditorBusy = (value) => setBusy("editor", value);
 
   // Returns whether the frame took the request
   async function endSync() {
     endError.value = "";
     try {
-      const response = await fetch("/api/sync/end", { method: "POST" });
+      const response = await fetch("/api/sync/end", withTimeout({ method: "POST" }));
       const body = await response.json().catch(() => ({}));
       if (response.ok) {
         endRequested.value = true;
@@ -109,14 +173,16 @@ export const useSyncStore = defineStore("sync", () => {
     return false;
   }
 
-  function schedule() {
+  function schedule(chain) {
     pollTimer = setTimeout(
       async () => {
+        if (!polling || chain !== generation) return;
         // A hidden tab does not poll (and so does not keep the frame awake)
         if (document.visibilityState !== "hidden") {
           await refresh();
         }
-        if (polling) schedule();
+        // A frame without sync has nothing to watch
+        if (polling && chain === generation && supported.value) schedule(chain);
       },
       ending.value ? POLL_ENDING_MS : POLL_MS
     );
@@ -127,16 +193,16 @@ export const useSyncStore = defineStore("sync", () => {
   async function startPolling() {
     if (polling) return;
     polling = true;
+    const chain = ++generation;
     await refresh();
-    if (polling) schedule();
+    if (polling && chain === generation && supported.value) schedule(chain);
   }
 
   function stopPolling() {
     polling = false;
+    generation++;
     clearTimeout(pollTimer);
     pollTimer = null;
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
   }
 
   return {
@@ -156,6 +222,7 @@ export const useSyncStore = defineStore("sync", () => {
     canEnd,
     refresh,
     setQueueBusy,
+    setEditorBusy,
     endSync,
     startPolling,
     stopPolling,

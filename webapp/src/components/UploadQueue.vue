@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from "vue";
-import { useUploadsStore } from "../stores";
+import { useAppStore, useUploadsStore } from "../stores";
 
 const uploads = useUploadsStore();
+const app = useAppStore();
 
 const LABELS = {
   waiting: "Waiting",
@@ -20,6 +21,15 @@ const working = computed(() =>
 );
 const percent = computed(() => (total.value ? Math.round((saved.value / total.value) * 100) : 0));
 const finished = computed(() => total.value > 0 && !working.value);
+
+// Albums the photos in the list are going to that are kept in storage: their
+// photos are saved, but the frame does not show them until the album is on display
+const storageAlbums = computed(() => {
+  const names = new Set(
+    uploads.items.filter((i) => i.state !== "saved" && i.album).map((i) => i.album)
+  );
+  return [...names].filter((name) => app.albums.some((a) => a.name === name && !a.enabled));
+});
 
 const summary = computed(() => {
   if (working.value) return `${saved.value} of ${total.value} saved`;
@@ -43,6 +53,16 @@ const summary = computed(() => {
       height="4"
       aria-label="Photos saved"
     />
+    <v-alert
+      v-if="storageAlbums.length"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mx-4 mt-3"
+    >
+      {{ storageAlbums.join(", ") }} {{ storageAlbums.length === 1 ? "is" : "are" }} in storage: the
+      frame does not show these photos until you put the album on display.
+    </v-alert>
     <v-list density="compact" lines="two">
       <v-list-item v-for="item in uploads.items" :key="item.id" :data-state="item.state">
         <template #prepend>
@@ -71,6 +91,7 @@ const summary = computed(() => {
         <v-list-item-title>{{ item.name }}</v-list-item-title>
         <v-list-item-subtitle :class="{ 'text-error': item.state === 'failed' }">
           {{ LABELS[item.state] }}<span v-if="item.error">: {{ item.error }}</span>
+          <span v-if="item.album" class="ml-2 text-grey">to {{ item.album }}</span>
         </v-list-item-subtitle>
         <template #append>
           <v-btn
@@ -78,6 +99,7 @@ const summary = computed(() => {
             size="small"
             variant="tonal"
             prepend-icon="mdi-refresh"
+            :aria-label="`Retry ${item.name}`"
             @click="uploads.retry(item.id)"
           >
             Retry

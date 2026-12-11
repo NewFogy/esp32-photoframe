@@ -1,9 +1,13 @@
 <script setup>
 import { computed } from "vue";
-import { useSyncStore } from "../stores";
+import { useSyncStore, useUploadsStore } from "../stores";
 
 // The state is polled by the page around it (MainApp), once the first loads are done
 const sync = useSyncStore();
+const uploads = useUploadsStore();
+
+// Photos of this batch that did not go: ending the sync leaves them behind
+const failed = computed(() => uploads.items.filter((i) => i.state === "failed").length);
 
 // 161 -> "2:41"
 const countdown = computed(() => {
@@ -23,6 +27,8 @@ const photos = computed(() =>
     :type="sync.done ? 'success' : 'info'"
     variant="tonal"
     icon="mdi-sync"
+    role="region"
+    aria-label="Sync with the frame"
   >
     <template v-if="sync.done">
       <div class="text-subtitle-1">Done</div>
@@ -34,11 +40,13 @@ const photos = computed(() =>
 
     <template v-else-if="sync.ending">
       <div class="text-subtitle-1">Ending sync</div>
-      <div v-if="sync.refreshIn > 0" role="status" aria-live="polite">
+      <!-- Not a live region: it changes every second -->
+      <div v-if="sync.unreachable">The frame has probably gone to sleep. The sync is over.</div>
+      <div v-else-if="sync.refreshIn > 0">
         The screen changes in {{ countdown }}. The frame keeps its screen still for at least 3
         minutes after showing its address. You can close this page.
       </div>
-      <div v-else role="status" aria-live="polite">Putting a picture back on the screen.</div>
+      <div v-else>Putting a picture back on the screen.</div>
     </template>
 
     <template v-else>
@@ -51,12 +59,21 @@ const photos = computed(() =>
         The screen shows the frame's address. It changes back at least 3 minutes after it appeared,
         once you end the sync.
       </div>
+      <div v-if="sync.unreachable" class="mt-1" role="status">
+        Cannot reach the frame. It may have gone to sleep: press its wake button.
+      </div>
       <div class="d-flex align-center flex-wrap mt-3" style="gap: 12px">
-        <v-btn color="primary" :disabled="!sync.canEnd" @click="sync.endSync()">End Sync</v-btn>
+        <v-btn color="primary" :disabled="!sync.canEnd || sync.unreachable" @click="sync.endSync()"
+          >End Sync</v-btn
+        >
         <span v-if="sync.endError" class="text-error" role="alert">{{ sync.endError }}</span>
         <span v-else-if="sync.blockedReason" class="text-body-2" role="status">{{
           sync.blockedReason
         }}</span>
+        <span v-else-if="failed" class="text-body-2 text-warning-darken-2" role="status">
+          {{ failed === 1 ? "1 photo" : `${failed} photos` }} did not go through and will be left
+          behind if you end the sync now.
+        </span>
       </div>
     </template>
   </v-alert>

@@ -1,6 +1,6 @@
 <script setup>
-import { ref, onMounted, computed, watch } from "vue";
-import { useAppStore, useSettingsStore, useUploadsStore } from "../stores";
+import { ref, onMounted, onUnmounted, computed, watch } from "vue";
+import { useAppStore, useSettingsStore, useSyncStore, useUploadsStore } from "../stores";
 import ImageProcessing from "./ImageProcessing.vue";
 import UploadQueue from "./UploadQueue.vue";
 import { IDENTITY, orientCanvas } from "../utils/orientation";
@@ -11,6 +11,7 @@ import { uploadBaseName } from "../utils/uploadName";
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const uploadsStore = useUploadsStore();
+const syncStore = useSyncStore();
 
 function toggleWideEdit() {
   wideEdit.value = !wideEdit.value;
@@ -82,6 +83,17 @@ function triggerFileSelect() {
 async function onFileSelected(event) {
   const files = Array.from(event.target.files ?? []);
   if (files.length === 0) return;
+
+  // The frame is about to put its picture back and sleep: a photo added now
+  // would go to a frame that is going away
+  if (syncStore.ending || syncStore.done) {
+    showMessage(
+      "The sync is ending. Press the frame's wake button to start another, then add photos.",
+      "error"
+    );
+    if (fileInput.value) fileInput.value.value = "";
+    return;
+  }
 
   // One photo opens the editor; several are added as they are, at the default
   // framing, each with its own progress (UploadQueue)
@@ -510,6 +522,15 @@ async function generateAiImage() {
     generatingAi.value = false;
   }
 }
+
+// The sync must not end under a photo that is open for editing, being sent or
+// being generated: ending it puts the frame to sleep
+watch(
+  [showPreview, uploading, generatingAi],
+  ([preview, sending, generating]) => syncStore.setEditorBusy(preview || sending || generating),
+  { immediate: true }
+);
+onUnmounted(() => syncStore.setEditorBusy(false));
 </script>
 
 <template>

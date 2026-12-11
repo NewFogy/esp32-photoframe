@@ -22,6 +22,7 @@ function setup(routes = {}) {
     "POST /api/sync/busy": { status: "success" },
     "GET /api/system-info": { width: 800, height: 480, sdcard_inserted: true },
     "GET /api/images": [],
+    "GET /api/albums": [{ name: "Holiday", enabled: true }],
     ...routes,
   });
   vi.stubGlobal("fetch", fetch);
@@ -31,7 +32,10 @@ function setup(routes = {}) {
   app.systemInfo.sdcard_inserted = true; // a frame with storage, or there is no gallery to reload
   const sync = useSyncStore();
   sync.supported = true;
-  return { uploads: useUploadsStore(), app, sync, fetch };
+  const settings = useSettingsStore();
+  settings.deviceSettingsLoaded = true;
+  settings.processingLoaded = true;
+  return { uploads: useUploadsStore(), app, sync, settings, fetch };
 }
 
 beforeEach(() => {
@@ -50,6 +54,22 @@ describe("uploads store", () => {
     await uploads.whenIdle();
     expect(pipeline.uploadPrepared.mock.calls.map((c) => c[0].for)).toEqual(["a.jpg", "b.jpg"]);
     expect(uploads.items.map((i) => i.state)).toEqual(["saved", "saved"]);
+  });
+
+  it("does not dither with settings that did not load, and says why", async () => {
+    const { uploads, settings } = setup();
+    settings.processingLoaded = false;
+    const [id] = uploads.enqueue([file("a.jpg")]);
+    await uploads.whenIdle();
+    expect(pipeline.preparePhoto).not.toHaveBeenCalled();
+    expect(uploads.items[0].state).toBe("failed");
+    expect(uploads.items[0].error).toMatch(/settings have not loaded/);
+
+    // Once they have, the photo can be tried again
+    settings.processingLoaded = true;
+    uploads.retry(id);
+    await uploads.whenIdle();
+    expect(uploads.items[0].state).toBe("saved");
   });
 
   it("sends each photo to the album that was selected when it was added", async () => {
@@ -101,6 +121,7 @@ describe("uploads store", () => {
     uploads.enqueue([file("a.jpg"), file("b.jpg")]);
     await uploads.whenIdle();
     await vi.waitFor(() => expect(fetch.to("GET /api/images")).toHaveLength(1));
+    expect(fetch.to("GET /api/albums")).toHaveLength(1);
     expect(fetch.to("GET /api/images")[0].query).toEqual({ album: "Holiday" });
     expect(fetch.to("GET /api/system-info")).toHaveLength(1);
   });

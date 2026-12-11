@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeCanvas } from "../test/canvas.js";
 import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import {
+  PhotoError,
+  decodePhoto,
   describeRefusal,
   preparePhoto,
   unreadableMessage,
@@ -98,6 +100,105 @@ describe("preparePhoto", () => {
   });
 });
 
+describe("preparePhoto: what it does not leave behind", () => {
+  it("lets go of every canvas it made, whether it worked or not", async () => {
+    const processor = fakeProcessor();
+    const source = document.createElement("canvas");
+    source.width = 1600;
+    source.height = 900;
+    await preparePhoto({ name: "a.jpg" }, CTX(processor), { decode: async () => source });
+    expect(source.width).toBe(0);
+    const result = processor.processImage.mock.results[0].value;
+    expect(result.canvas.width).toBe(0);
+    expect(result.originalCanvas.width).toBe(0);
+
+    // A failure part-way too
+    const failing = fakeProcessor();
+    failing.createEPDGZ = vi.fn(async () => {
+      throw new Error("pack failed");
+    });
+    const source2 = document.createElement("canvas");
+    source2.width = 1600;
+    await expect(
+      preparePhoto({ name: "b.jpg" }, CTX(failing), { decode: async () => source2 })
+    ).rejects.toThrow("pack failed");
+    expect(source2.width).toBe(0);
+  });
+
+  it("says so when no preview could be made, rather than failing on an empty one", async () => {
+    const processor = fakeProcessor();
+    processor.generateThumbnail = vi.fn(() => {
+      const thumb = document.createElement("canvas");
+      thumb.toBlob = (cb) => cb(null);
+      return thumb;
+    });
+    await expect(
+      preparePhoto({ name: "a.jpg" }, CTX(processor), {
+        decode: async () => document.createElement("canvas"),
+      })
+    ).rejects.toThrow("A preview of this photo could not be made");
+  });
+
+  it("keeps a message written for the person, and words the rest as unreadable", async () => {
+    const own = async () => {
+      throw new PhotoError("The browser has no memory left to read this photo.");
+    };
+    await expect(
+      preparePhoto({ name: "a.jpg" }, CTX(fakeProcessor()), { decode: own })
+    ).rejects.toThrow("no memory left");
+  });
+});
+
+describe("decodePhoto", () => {
+  class FakeImage {
+    set src(_url) {
+      this.width = 4000;
+      this.height = 3000;
+      queueMicrotask(() => this.onload());
+    }
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("Image", FakeImage);
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("shrinks a big photo to fit the limit, keeping its shape", async () => {
+    const canvas = await decodePhoto({ name: "a.jpg" }, 1600);
+    expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+    expect(canvas.__ops.find((op) => op[0] === "drawImage").slice(2)).toEqual([0, 0, 1600, 1200]);
+  });
+
+  it("does not enlarge a small photo", async () => {
+    const canvas = await decodePhoto({ name: "a.jpg" }, 8000);
+    expect([canvas.width, canvas.height]).toEqual([4000, 3000]);
+  });
+
+  it("lets go of the file's address whether or not it could be read", async () => {
+    await decodePhoto({ name: "a.jpg" }, 1600);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
+
+    URL.revokeObjectURL.mockClear();
+    vi.stubGlobal(
+      "Image",
+      class {
+        set src(_url) {
+          queueMicrotask(() => this.onerror(new Event("error")));
+        }
+      }
+    );
+    await expect(decodePhoto({ name: "bad.jpg" }, 1600)).rejects.toBeTruthy();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
+  });
+
+  it("blames the browser's memory, not the photo, when it gets no canvas", async () => {
+    HTMLCanvasElement.prototype.getContext.mockImplementation(() => null);
+    await expect(decodePhoto({ name: "a.jpg" }, 1600)).rejects.toBeInstanceOf(PhotoError);
+    await expect(decodePhoto({ name: "a.jpg" }, 1600)).rejects.toThrow("no memory left");
+  });
+});
+
 describe("unreadableMessage", () => {
   it.each([
     ["a.heic", /HEIC/],
@@ -138,6 +239,24 @@ describe("uploadPrepared", () => {
   it("names the status when the frame gives no reason", async () => {
     const fetch = fakeFetch({ "POST /api/upload": textResponse("", 507) });
     await expect(uploadPrepared(prepared(), "A", fetch)).rejects.toThrow("HTTP 507");
+  });
+
+  it("gives up on a frame that never answers, with a limit on the request", async () => {
+    const fetch = fakeFetch({ "POST /api/upload": { status: "success" } });
+    await uploadPrepared(prepared(), "A", fetch);
+    expect(fetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("says the frame took too long when the limit is reached", async () => {
+    const hang = vi.fn(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(init.signal.reason));
+        })
+    );
+    await expect(uploadPrepared(prepared(), "A", hang, 20)).rejects.toThrow(
+      "The frame took too long to answer"
+    );
   });
 
   it("says the frame could not be reached on a network failure", async () => {

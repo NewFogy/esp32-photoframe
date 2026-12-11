@@ -81,6 +81,9 @@ export const useSettingsStore = defineStore("settings", () => {
   // compare every field against an empty snapshot and send them all, blanking
   // the Wi-Fi network, the access token and the API keys on the frame.
   const deviceSettingsLoaded = ref(false);
+  // The same for the processing settings (exposure, dither, ...): saved with
+  // an empty snapshot, every one of them would look changed and be sent
+  const processingLoaded = ref(false);
 
   // The time zone rule as the device last reported or accepted it, so the UI
   // can tell a rule the user edited from one it merely loaded.
@@ -174,6 +177,7 @@ export const useSettingsStore = defineStore("settings", () => {
       Object.assign(params.value, data);
       // Store original params for change detection
       originalParams = JSON.parse(JSON.stringify(data));
+      processingLoaded.value = true;
     } catch (_error) {
       console.log("Settings API not available (standalone mode)");
     }
@@ -554,6 +558,7 @@ export const useSettingsStore = defineStore("settings", () => {
     params,
     deviceSettings,
     deviceSettingsLoaded,
+    processingLoaded,
     savedTimezone,
     appliedOrientation,
     palette,
