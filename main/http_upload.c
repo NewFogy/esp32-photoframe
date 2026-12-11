@@ -132,7 +132,7 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                 if (name_start && name_start < buf + buf_len) {
                     char *name_end = strchr(name_start, '"');
                     if (name_end && name_end < buf + buf_len) {
-                        int name_len = name_end - name_start;
+                        size_t name_len = (size_t) (name_end - name_start);
                         strncpy(current_field, name_start,
                                 MIN(name_len, sizeof(current_field) - 1));
                         current_field[MIN(name_len, sizeof(current_field) - 1)] = '\0';
@@ -143,7 +143,7 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                 if (filename_start && filename_start < buf + buf_len) {
                     char *filename_end = strchr(filename_start, '"');
                     if (filename_end && filename_end < buf + buf_len) {
-                        int name_len = filename_end - filename_start;
+                        size_t name_len = (size_t) (filename_end - filename_start);
 
                         if (strcmp(current_field, "image") == 0) {
                             // Capture original filename

@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -109,6 +110,30 @@ TEST_F(MemfsTest, MountRegistersTheCallbacksOnce)
     EXPECT_EQ(g_base, "/storage");
     EXPECT_EQ(g_vfs.flags, ESP_VFS_FLAG_CONTEXT_PTR);
     EXPECT_EQ(memfs_mount("/storage", 4), ESP_ERR_INVALID_STATE);
+}
+
+TEST_F(MemfsTest, AWriteWhoseSizeWouldWrapIsRefused)
+{
+    int fd = Open("/wrap", O_WRONLY | O_CREAT);
+    ASSERT_GE(fd, 0);
+    char byte = 'x';
+    // The size is refused up front, so the data pointer is never read
+    errno = 0;
+    EXPECT_EQ(g_vfs.write_p(nullptr, fd, &byte, SIZE_MAX - 8), -1);
+    EXPECT_EQ(errno, EFBIG);
+    // The file is untouched and still writable
+    EXPECT_EQ(Write(fd, "ok"), 2);
+    g_vfs.close_p(nullptr, fd);
+    EXPECT_EQ(ReadFile("/wrap"), "ok");
+}
+
+TEST(MemfsMount, RefusesSizesItCannotAllocateAndStaysUnmounted)
+{
+    EXPECT_EQ(memfs_mount("/x", 0), ESP_ERR_INVALID_ARG);
+    EXPECT_EQ(memfs_mount("/x", SIZE_MAX / 2 + 1), ESP_ERR_INVALID_ARG);
+    // Neither attempt left it half mounted: a real mount still works
+    EXPECT_EQ(memfs_mount("/x", 2), ESP_OK);
+    memfs_unmount("/x");
 }
 
 TEST_F(MemfsTest, WrittenDataReadsBack)
@@ -264,6 +289,22 @@ TEST_F(MemfsTest, OpenFilesCannotBeRemovedOrRenamed)
     EXPECT_EQ(g_vfs.rename_p(nullptr, "/b", "/a"), -1);
     EXPECT_EQ(errno, EBUSY);
     g_vfs.close_p(nullptr, fd);
+}
+
+// Found by clang-tidy's analyzer: the destination lookup used to find the
+// source itself, free it, and then write the new name into the freed file
+TEST_F(MemfsTest, RenamingAFileToItselfChangesNothing)
+{
+    WriteFile("/same", "kept");
+    EXPECT_EQ(g_vfs.rename_p(nullptr, "/same", "same"), 0);
+    EXPECT_EQ(ReadFile("/same"), "kept");
+
+    // Even while it is open
+    int fd = Open("/same", O_RDONLY);
+    ASSERT_GE(fd, 0);
+    EXPECT_EQ(g_vfs.rename_p(nullptr, "/same", "/same"), 0);
+    g_vfs.close_p(nullptr, fd);
+    EXPECT_EQ(ReadFile("/same"), "kept");
 }
 
 // The display flow publishes a file by renaming it over the old one

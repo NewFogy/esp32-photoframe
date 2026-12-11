@@ -796,6 +796,10 @@ static esp_err_t run_stream(geometry_t *geo, dither_algorithm_t dither_algorithm
         dither_free(&dither);
         return ESP_ERR_NO_MEM;
     }
+    // geometry_fill_row() writes every pixel. Clearing the row once keeps a
+    // path it might miss from feeding uninitialised bytes into the dither
+    // (clang's static analyzer reports one)
+    memset(row, 0, (size_t) geo->out_w * 3);
 
     for (int y = 0; y < geo->out_h && err == ESP_OK; y++) {
         geometry_fill_row(geo, y, row);
@@ -1487,7 +1491,7 @@ esp_err_t image_processor_process(const char *input_path, const char *output_pat
     size_t read_bytes = fread(file_buffer, 1, file_size, fp);
     fclose(fp);
 
-    if (read_bytes != file_size) {
+    if (read_bytes != (size_t) file_size) {
         ESP_LOGE(TAG, "Failed to read entire file");
         heap_caps_free(file_buffer);
         return ESP_FAIL;

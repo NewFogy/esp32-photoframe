@@ -483,25 +483,6 @@ esp_err_t config_manager_init(void)
     tzset();
     ESP_LOGI(TAG, "Timezone set to: %s", tz_string);
 
-    // Log current system time in local timezone
-    time_t now;
-    struct tm timeinfo;
-    time(&now);
-    localtime_r(&now, &timeinfo);
-    char strftime_buf[64];
-    strftime(strftime_buf, sizeof(strftime_buf), "%Y-%m-%d %H:%M:%S", &timeinfo);
-
-    // Calculate UTC offset for display
-    struct tm utc_timeinfo;
-    gmtime_r(&now, &utc_timeinfo);
-    int offset_hours = timeinfo.tm_hour - utc_timeinfo.tm_hour;
-
-    // Handle day boundary crossing
-    if (offset_hours > 12)
-        offset_hours -= 24;
-    if (offset_hours < -12)
-        offset_hours += 24;
-
     ESP_LOGI(TAG, "Config manager initialized");
     return ESP_OK;
 }

@@ -1,5 +1,7 @@
 #include "memfs.h"
 
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/errno.h>
 #include <sys/fcntl.h>
@@ -37,7 +39,7 @@ static int memfs_open_vfs(void *ctx, const char *path, int flags, int mode)
         path++;
 
     int fd = -1;
-    for (int i = 0; i < max_fds_count; i++) {
+    for (size_t i = 0; i < max_fds_count; i++) {
         if (fds[i].file == NULL) {
             fd = i;
             break;
@@ -50,7 +52,7 @@ static int memfs_open_vfs(void *ctx, const char *path, int flags, int mode)
     }
 
     mem_file_t *file = NULL;
-    for (int i = 0; i < max_files_count; i++) {
+    for (size_t i = 0; i < max_files_count; i++) {
         if (files[i] && strcmp(files[i]->name, path) == 0) {
             file = files[i];
             break;
@@ -72,7 +74,7 @@ static int memfs_open_vfs(void *ctx, const char *path, int flags, int mode)
         }
 
         int file_idx = -1;
-        for (int i = 0; i < max_files_count; i++) {
+        for (size_t i = 0; i < max_files_count; i++) {
             if (files[i] == NULL) {
                 file_idx = i;
                 break;
@@ -90,6 +92,11 @@ static int memfs_open_vfs(void *ctx, const char *path, int flags, int mode)
             return -1;
         }
         file->name = strdup(path);
+        if (!file->name) {
+            free(file);
+            errno = ENOMEM;
+            return -1;
+        }
         files[file_idx] = file;
     }
 
@@ -102,13 +109,21 @@ static int memfs_open_vfs(void *ctx, const char *path, int flags, int mode)
 
 static ssize_t memfs_write_vfs(void *ctx, int fd, const void *data, size_t size)
 {
-    if (fd < 0 || fd >= max_fds_count || fds[fd].file == NULL) {
+    if (fd < 0 || (size_t) fd >= max_fds_count || fds[fd].file == NULL) {
         errno = EBADF;
         return -1;
     }
 
     mem_file_t *file = fds[fd].file;
     size_t offset = fds[fd].offset;
+
+    // The capacity is rounded up to 4 KiB below: refuse a write whose rounded
+    // end would wrap around instead of growing to a tiny size and then writing
+    // past it
+    if (size > SIZE_MAX - offset - 4095) {
+        errno = EFBIG;
+        return -1;
+    }
 
     if (offset + size > file->capacity) {
         size_t new_capacity = (offset + size + 4095) & ~4095;
@@ -132,7 +147,7 @@ static ssize_t memfs_write_vfs(void *ctx, int fd, const void *data, size_t size)
 
 static ssize_t memfs_read_vfs(void *ctx, int fd, void *dst, size_t size)
 {
-    if (fd < 0 || fd >= max_fds_count || fds[fd].file == NULL) {
+    if (fd < 0 || (size_t) fd >= max_fds_count || fds[fd].file == NULL) {
         errno = EBADF;
         return -1;
     }
@@ -155,7 +170,7 @@ static ssize_t memfs_read_vfs(void *ctx, int fd, void *dst, size_t size)
 
 static off_t memfs_lseek_vfs(void *ctx, int fd, off_t offset, int mode)
 {
-    if (fd < 0 || fd >= max_fds_count || fds[fd].file == NULL) {
+    if (fd < 0 || (size_t) fd >= max_fds_count || fds[fd].file == NULL) {
         errno = EBADF;
         return -1;
     }
@@ -184,7 +199,7 @@ static off_t memfs_lseek_vfs(void *ctx, int fd, off_t offset, int mode)
 
 static int memfs_close_vfs(void *ctx, int fd)
 {
-    if (fd < 0 || fd >= max_fds_count || fds[fd].file == NULL) {
+    if (fd < 0 || (size_t) fd >= max_fds_count || fds[fd].file == NULL) {
         errno = EBADF;
         return -1;
     }
@@ -195,7 +210,7 @@ static int memfs_close_vfs(void *ctx, int fd)
 
 static int memfs_fstat_vfs(void *ctx, int fd, struct stat *st)
 {
-    if (fd < 0 || fd >= max_fds_count || fds[fd].file == NULL) {
+    if (fd < 0 || (size_t) fd >= max_fds_count || fds[fd].file == NULL) {
         errno = EBADF;
         return -1;
     }
@@ -212,7 +227,7 @@ static int memfs_stat_vfs(void *ctx, const char *path, struct stat *st)
     if (path[0] == '/')
         path++;
 
-    for (int i = 0; i < max_files_count; i++) {
+    for (size_t i = 0; i < max_files_count; i++) {
         if (files[i] && strcmp(files[i]->name, path) == 0) {
             memset(st, 0, sizeof(*st));
             st->st_size = files[i]->size;
@@ -229,10 +244,10 @@ static int memfs_unlink_vfs(void *ctx, const char *path)
     if (path[0] == '/')
         path++;
 
-    for (int i = 0; i < max_files_count; i++) {
+    for (size_t i = 0; i < max_files_count; i++) {
         if (files[i] && strcmp(files[i]->name, path) == 0) {
             // Check if any FD is open for this file
-            for (int j = 0; j < max_fds_count; j++) {
+            for (size_t j = 0; j < max_fds_count; j++) {
                 if (fds[j].file == files[i]) {
                     errno = EBUSY;
                     return -1;
@@ -260,7 +275,7 @@ static int memfs_rename_vfs(void *ctx, const char *src, const char *dst)
         dst++;
 
     mem_file_t *src_file = NULL;
-    for (int i = 0; i < max_files_count; i++) {
+    for (size_t i = 0; i < max_files_count; i++) {
         if (files[i] && strcmp(files[i]->name, src) == 0) {
             src_file = files[i];
             break;
@@ -272,8 +287,15 @@ static int memfs_rename_vfs(void *ctx, const char *src, const char *dst)
         return -1;
     }
 
+    // Renaming a file to its own name changes nothing. Without this the
+    // destination lookup below finds the source itself and frees it, and the
+    // rename then writes the new name into freed memory.
+    if (strcmp(src_file->name, dst) == 0) {
+        return 0;
+    }
+
     // Check if src is open
-    for (int j = 0; j < max_fds_count; j++) {
+    for (size_t j = 0; j < max_fds_count; j++) {
         if (fds[j].file == src_file) {
             errno = EBUSY;
             return -1;
@@ -281,10 +303,10 @@ static int memfs_rename_vfs(void *ctx, const char *src, const char *dst)
     }
 
     // If destination exists, unlink it
-    for (int i = 0; i < max_files_count; i++) {
-        if (files[i] && strcmp(files[i]->name, dst) == 0) {
+    for (size_t i = 0; i < max_files_count; i++) {
+        if (files[i] && files[i] != src_file && strcmp(files[i]->name, dst) == 0) {
             // Check if dst is open
-            for (int j = 0; j < max_fds_count; j++) {
+            for (size_t j = 0; j < max_fds_count; j++) {
                 if (fds[j].file == files[i]) {
                     errno = EBUSY;
                     return -1;
@@ -316,11 +338,23 @@ esp_err_t memfs_mount(const char *base_path, size_t max_files)
     if (files)
         return ESP_ERR_INVALID_STATE;
 
-    max_files_count = max_files;
-    files = (mem_file_t **) calloc(max_files_count, sizeof(mem_file_t *));
+    if (max_files == 0 || max_files > SIZE_MAX / 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
 
+    // Leave the module unmounted if either table can't be allocated, so a
+    // later mount can try again
+    mem_file_t **new_files = (mem_file_t **) calloc(max_files, sizeof(mem_file_t *));
+    mem_fd_t *new_fds = (mem_fd_t *) calloc(max_files * 2, sizeof(mem_fd_t));
+    if (!new_files || !new_fds) {
+        free(new_files);
+        free(new_fds);
+        return ESP_ERR_NO_MEM;
+    }
+    files = new_files;
+    max_files_count = max_files;
+    fds = new_fds;
     max_fds_count = max_files * 2;
-    fds = (mem_fd_t *) calloc(max_fds_count, sizeof(mem_fd_t));
 
     esp_vfs_t vfs = {
         .flags = ESP_VFS_FLAG_CONTEXT_PTR,
@@ -345,7 +379,7 @@ esp_err_t memfs_unmount(const char *base_path)
     // Simplified: unregister and free all
     esp_vfs_unregister(base_path);
 
-    for (int i = 0; i < max_files_count; i++) {
+    for (size_t i = 0; i < max_files_count; i++) {
         if (files[i]) {
             free(files[i]->name);
             if (files[i]->data)
@@ -365,7 +399,7 @@ size_t memfs_get_total_used(void)
 {
     size_t total = 0;
     if (files) {
-        for (int i = 0; i < max_files_count; i++) {
+        for (size_t i = 0; i < max_files_count; i++) {
             if (files[i])
                 total += files[i]->capacity;
         }
