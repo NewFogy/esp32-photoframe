@@ -61,6 +61,19 @@ class SyncReadyScreen(unittest.TestCase):
                     # in the picture is the icon, not a drawn code
                     self.assertEqual(svg.count("<g "), 1)
 
+    def test_the_wifi_code_is_big_enough_to_scan_and_on_the_screen(self):
+        # The firmware draws the Wi-Fi code into this square at run time (it carries the
+        # hotspot's password, so it cannot be in the picture): too small and a phone cannot read
+        # the dithered modules, too low and the label under it falls off the screen
+        for w, h in self.sizes():
+            with self.subTest(size=(w, h)):
+                _svg, x, y, size = gs.generate_splash_svg(w, h)
+                self.assertGreaterEqual(size, min(w, h) * 0.25)
+                self.assertGreaterEqual(x, 0)
+                self.assertLessEqual(x + size, w)
+                self.assertAlmostEqual(x + size / 2, w / 2, delta=1)  # in the middle
+                self.assertLessEqual(y + size, h * 0.93 - 0.03 * h)
+
     def test_the_warning_fits_on_the_screen(self):
         for w, h in self.sizes():
             with self.subTest(size=(w, h)):

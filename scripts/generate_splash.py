@@ -56,12 +56,16 @@ def generate_splash_svg(width: int, height: int) -> tuple:
     icon_y = height * L["icon_y"]
 
     # One QR code, in the middle: the firmware draws the Wi-Fi code into this square
-    qr_size = int(min(width, height) * L["qr_size"])
-    qr_y = height * L["qr_y"]
+    # (The only code on the screen, so it is as big as the room allows: a phone camera reads a
+    # code with 4 px modules far more easily than the 2 px modules of a small one.)
+    qr_y = height * (0.60 if is_landscape else L["qr_y"])
+    label_gap = height * (0.06 if is_landscape else 0.03)
+    label_size = max(12, height * (0.030 if is_landscape else 0.018))
+    room = height * 0.93 - qr_y - label_gap
+    qr_size = int(min(min(width, height) * 0.32, room))
     wifi_qr_x = (width - qr_size) / 2
 
-    label_y = qr_y + qr_size + height * (0.06 if is_landscape else 0.03)
-    label_size = max(12, height * (0.030 if is_landscape else 0.018))
+    label_y = qr_y + qr_size + label_gap
     title_y = icon_y + icon_scale * 0.55
     title_size = max(18, height * L["title_size"])
     subtitle_size = max(10, height * L["subtitle_size"])
