@@ -344,6 +344,17 @@ TEST_F(HttpUploadTest, MultipartRequirePngChecksTheImageExtension)
     }
 }
 
+// A thumbnail that arrived before an image that is refused must not stay behind
+TEST_F(HttpUploadTest, AnImageRefusedAfterAThumbnailLeavesNoFileBehind)
+{
+    Body body;
+    body.data = Multipart({{"thumbnail", "t.jpg", "JPGDATA"}, {"image", "a.jpg", "D"}});
+    EXPECT_FALSE(Parse(body, kContentType.c_str(), true));
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_BAD_REQUEST);
+    EXPECT_NE(access(ThumbPath().c_str(), F_OK), 0);
+    EXPECT_NE(access(ImagePath().c_str(), F_OK), 0);
+}
+
 TEST_F(HttpUploadTest, MultipartWithoutRequirePngTakesAnyImageName)
 {
     Body body;

@@ -190,11 +190,9 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                                 char *ext = strrchr(result->original_filename, '.');
                                 if (!ext || (strcasecmp(ext, ".png") != 0 &&
                                              strcasecmp(ext, ".epdgz") != 0)) {
-                                    if (fp)
-                                        fclose(fp);
-                                    free(buf);
-                                    return fail(err, HTTP_UPLOAD_BAD_REQUEST,
-                                                "Only PNG and EPDGZ files are allowed");
+                                    return abandon_multipart(
+                                        fp, buf, result, err, HTTP_UPLOAD_BAD_REQUEST,
+                                        "Only PNG and EPDGZ files are allowed");
                                 }
                             }
 
@@ -202,9 +200,9 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                                      base_dir, image_filename);
                             fp = fopen(result->image_path, "wb");
                             if (!fp) {
-                                free(buf);
-                                return fail(err, HTTP_UPLOAD_INTERNAL_ERROR,
-                                            "Failed to create file");
+                                return abandon_multipart(fp, buf, result, err,
+                                                         HTTP_UPLOAD_INTERNAL_ERROR,
+                                                         "Failed to create file");
                             }
                             result->has_image = true;
                         } else if (strcmp(current_field, "thumbnail") == 0) {
@@ -212,9 +210,9 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                                      "%s/%s", base_dir, thumb_filename);
                             fp = fopen(result->thumbnail_path, "wb");
                             if (!fp) {
-                                free(buf);
-                                return fail(err, HTTP_UPLOAD_INTERNAL_ERROR,
-                                            "Failed to create file");
+                                return abandon_multipart(fp, buf, result, err,
+                                                         HTTP_UPLOAD_INTERNAL_ERROR,
+                                                         "Failed to create file");
                             }
                             result->has_thumbnail = true;
                         }
@@ -233,10 +231,8 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
             } else if (buf_len >= MULTIPART_BUF_SIZE) {
                 // No end of the part headers in a full buffer: no reading
                 // further can find it, and nothing legitimate sends this much
-                if (fp)
-                    fclose(fp);
-                free(buf);
-                return fail(err, HTTP_UPLOAD_BAD_REQUEST, "Multipart part headers too large");
+                return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_BAD_REQUEST,
+                                         "Multipart part headers too large");
             }
         } else {
             char *boundary_pos = NULL;
