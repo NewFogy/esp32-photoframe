@@ -25,6 +25,17 @@ void display_manager_rotate_from_storage(void);
 // refresh sooner than that with ESP_ERR_INVALID_STATE, so ask first where a
 // refusal would lose work (an upload, a download) or must be explained.
 int display_manager_refresh_wait_sec(void);
+// How long to sleep before the next refresh given the sleep the schedule
+// wants: at least the 180 s minimum gap, at most so that the panel is
+// refreshed within 24 h of the last refresh. refresh_only is set when that cap
+// shortened the sleep: the wake that follows has nothing scheduled and only
+// has to show the current picture again.
+int display_manager_plan_sleep_sec(int wanted_sec, bool *refresh_only);
+// Whether the panel has gone 24 h without a refresh
+bool display_manager_refresh_overdue(void);
+// Show the picture that is on the panel again, to refresh it. Used when the
+// schedule has nothing new to show but the 24 h limit is up.
+esp_err_t display_manager_redisplay_current(void);
 // Record a panel refresh made outside display_manager (the splash screens).
 // The _locked variant is for a caller that holds display_manager_lock().
 void display_manager_note_refresh(void);

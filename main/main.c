@@ -483,6 +483,16 @@ void deep_sleep_wake_main(wakeup_source_t wakeup_src)
         // Won't reach here after sleep
     }
 
+    // A sleep the 24 h refresh limit planned ends here: nothing is scheduled,
+    // the panel only needs refreshing. No network, no rotation. (After the
+    // early-wake check: a wake that came too soon plans its sleep again.)
+    if (wakeup_src == WAKEUP_SOURCE_TIMER && power_manager_take_refresh_only_wake()) {
+        ESP_LOGI(TAG, "Refresh-only wake: showing the current picture again");
+        display_manager_redisplay_current();
+        power_manager_enter_sleep();
+        // Won't reach here after sleep
+    }
+
     // A frame that updates itself needs the network for its daily check, even
     // when nothing else on this wake does
     bool update_check_due = config_manager_get_auto_update() && ota_should_check_daily();

@@ -24,6 +24,7 @@
 #include "display_manager.h"
 #include "ha_integration.h"
 #include "network_backoff.h"
+#include "panel_guard.h"
 #include "periodic_tasks.h"
 #include "storage.h"
 #include "utils.h"
@@ -33,6 +34,9 @@
 
 // RTC memory to store expected wakeup time (persists across deep sleep)
 RTC_DATA_ATTR static time_t expected_wakeup_time = 0;
+// Set before a sleep that the panel's 24 h refresh limit shortened (or that has
+// no schedule at all): the timer wake that ends it only refreshes the panel
+RTC_DATA_ATTR static bool refresh_only_wake_pending = false;
 
 // Consecutive unattended wakes whose network work failed, and the earliest
 // time the next attempt may run (#121). RTC memory: survives deep sleep,
@@ -107,6 +111,14 @@ static void rotation_timer_task(void *arg)
         if (!should_use_active_rotation) {
             // Device will auto-sleep after 120 seconds, no need to reset timer
             continue;
+        }
+
+        // The panel needs a refresh at least every 24 h, even with nothing
+        // new to show (a weekly schedule, or no schedule at all)
+        if (display_manager_refresh_overdue() && work_guard_try_lock_staging()) {
+            ESP_LOGI(TAG, "The panel has not been refreshed for 24 h; showing the picture again");
+            display_manager_redisplay_current();
+            work_guard_unlock_staging();
         }
 
         // Handle active rotation when device stays awake and auto-rotate enabled
@@ -434,10 +446,15 @@ static void wait_for_work_to_finish(void)
     if (work_guard_busy()) {
         ESP_LOGW(TAG, "Still busy after %d s; sleeping anyway", SLEEP_IDLE_WAIT_MAX_MS / 1000);
     }
+}
 
-    // A panel refresh that is not one of the guarded operations (a splash
-    // screen) holds the display lock; taking it waits for that refresh to end.
-    // It is never released: the chip is about to sleep.
+// Called once everything else is ready to sleep, because it blocks anyone
+// else from asking the display manager anything (including the planning of
+// the sleep itself). A panel refresh that is not one of the guarded
+// operations (a splash screen) holds the display lock; taking it waits for
+// that refresh to end. It is never released: the chip is about to sleep.
+static void hold_panel_until_sleep(void)
+{
     if (display_manager_lock() != ESP_OK) {
         ESP_LOGW(TAG, "The panel is still busy; sleeping anyway");
     }
@@ -474,12 +491,16 @@ void power_manager_enter_sleep(void)
     board_hal_led_set(BOARD_HAL_LED_POWER, false);
     board_hal_led_set(BOARD_HAL_LED_ACTIVITY, false);
 
-    // Check if auto-rotate is enabled
-    if (config_manager_get_auto_rotate()) {
-        // Use timer-based sleep for auto-rotate
-        int wake_seconds = get_seconds_until_next_wakeup();
-        time_t now;
-        time(&now);
+    // Timer wake-up. With auto-rotate it is the schedule's next slot; without
+    // it there is no schedule, and the only wake is the one that keeps the
+    // panel refreshed within 24 h. Either way the panel needs 180 s between
+    // refreshes and a refresh at least every 24 h (panel_guard.h).
+    time_t now;
+    time(&now);
+    int wake_seconds = PANEL_GUARD_MAX_GAP_SEC;
+    bool auto_rotate = config_manager_get_auto_rotate();
+    if (auto_rotate) {
+        wake_seconds = get_seconds_until_next_wakeup();
 
         // Under network backoff (#121) the wait only ever grows: see
         // wake_policy_sleep_seconds
@@ -487,23 +508,22 @@ void power_manager_enter_sleep(void)
         int n = config_manager_get_compiled_cron_rules(rules, MAX_CRON_RULES);
         wake_seconds = wake_policy_sleep_seconds(now, wake_seconds, network_failures,
                                                  &network_retry_after, rules, n);
-
-        // Never wake for a refresh the panel has to refuse: the panel needs
-        // 180 s between refreshes (panel_guard.h)
-        int panel_wait = display_manager_refresh_wait_sec();
-        if (wake_seconds < panel_wait) {
-            ESP_LOGI(TAG, "Waking in %d s, not %d s: the panel was refreshed recently", panel_wait,
-                     wake_seconds);
-            wake_seconds = panel_wait;
-        }
-
-        ESP_LOGI(TAG, "Auto-rotate enabled, setting timer wake-up for %d seconds (%s)",
-                 wake_seconds, "cron");
-        esp_sleep_enable_timer_wakeup(wake_seconds * 1000000ULL);
-
-        // Store expected wakeup time in RTC memory for drift detection
-        expected_wakeup_time = now + wake_seconds;
     }
+
+    bool shortened = false;
+    int planned = display_manager_plan_sleep_sec(wake_seconds, &shortened);
+    if (planned != wake_seconds) {
+        ESP_LOGI(TAG, "Waking in %d s, not %d s: panel refresh limits", planned, wake_seconds);
+    }
+    wake_seconds = planned;
+    refresh_only_wake_pending = shortened || !auto_rotate;
+
+    ESP_LOGI(TAG, "Setting timer wake-up for %d seconds (%s)", wake_seconds,
+             refresh_only_wake_pending ? "refresh only" : "cron");
+    esp_sleep_enable_timer_wakeup(wake_seconds * 1000000ULL);
+
+    // Store expected wakeup time in RTC memory for drift detection
+    expected_wakeup_time = now + wake_seconds;
 
     // Enable button wake-up. See the routing notes at the top of this file for
     // why some boards split the keys across EXT0 and EXT1.
@@ -530,6 +550,9 @@ void power_manager_enter_sleep(void)
     // and loses the tail of every session. Nothing past this point logs
     // anything that needs to survive. Capture resumes on the next boot.
     debug_log_flush();
+
+    // The panel must not be mid-refresh when the board cuts its power
+    hold_panel_until_sleep();
 
     ESP_LOGI(TAG, "Configuring Board HAL for deep sleep");
     board_hal_prepare_for_sleep();
@@ -590,6 +613,13 @@ void power_manager_record_network_wake(bool succeeded)
     time_t now;
     time(&now);
     wake_policy_record_network(succeeded, now, &network_failures, &network_retry_after);
+}
+
+bool power_manager_take_refresh_only_wake(void)
+{
+    bool pending = refresh_only_wake_pending;
+    refresh_only_wake_pending = false;
+    return pending;
 }
 
 int power_manager_get_seconds_until_wake_target(void)

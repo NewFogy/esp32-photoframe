@@ -123,6 +123,63 @@ int display_manager_refresh_wait_sec(void)
     return wait;
 }
 
+int display_manager_plan_sleep_sec(int wanted_sec, bool *refresh_only)
+{
+    int planned = wanted_sec;
+    bool capped = false;
+    if (display_mutex && xSemaphoreTake(display_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
+        capped =
+            panel_guard_plan_sleep(&refresh_guard, time(NULL), uptime_sec(), wanted_sec, &planned);
+        xSemaphoreGive(display_mutex);
+    } else {
+        // A refresh is in progress: the panel was just refreshed
+        if (planned < PANEL_GUARD_MIN_GAP_SEC) {
+            planned = PANEL_GUARD_MIN_GAP_SEC;
+        }
+    }
+    if (refresh_only) {
+        *refresh_only = capped;
+    }
+    return planned;
+}
+
+bool display_manager_refresh_overdue(void)
+{
+    if (!display_mutex || xSemaphoreTake(display_mutex, 0) != pdTRUE) {
+        return false;
+    }
+    bool overdue = panel_guard_overdue(&refresh_guard, time(NULL));
+    xSemaphoreGive(display_mutex);
+    return overdue;
+}
+
+esp_err_t display_manager_redisplay_current(void)
+{
+    // The link file holds the path of the picture on the panel
+    char path[256] = {0};
+    size_t len = 0;
+    FILE *fp = fopen(CURRENT_IMAGE_LINK, "r");
+    if (fp) {
+        len = fread(path, 1, sizeof(path) - 1, fp);
+        fclose(fp);
+    }
+    path[len] = '\0';
+
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+    if (path[0] && access(path, R_OK) == 0) {
+        err = display_manager_show_image(path);
+    }
+    if (err != ESP_OK) {
+        // Nothing to show again (a cleared panel, a setup screen), or it could
+        // not be shown. Count the attempt anyway: the wake that exists to
+        // refresh the panel would otherwise come back every few minutes for ever.
+        ESP_LOGW(TAG, "Could not show the current picture again (%s); the next try is in 24 h",
+                 esp_err_to_name(err));
+        display_manager_note_refresh();
+    }
+    return err;
+}
+
 void display_manager_note_refresh_locked(void)
 {
     note_refresh_locked();

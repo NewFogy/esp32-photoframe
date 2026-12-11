@@ -40,6 +40,10 @@ void power_manager_reset_rotate_timer(void);
  * timer fired early due to RTC drift and the scheduled rotation time hasn't
  * arrived yet. Returns 0 for non-timer wakes or once the boundary is reached.
  */
+// Whether the sleep that just ended was one the panel's 24 h refresh limit
+// planned (or the frame has no schedule): that wake only refreshes the panel.
+// Reading it clears it.
+bool power_manager_take_refresh_only_wake(void);
 int power_manager_get_seconds_until_wake_target(void);
 
 // Outcome of a scheduled wake's network work (#121). A failure arms the

@@ -50,6 +50,13 @@ void panel_guard_note_refresh(panel_guard_t *g, time_t now, int64_t uptime_sec);
 // already overdue and may be refreshed now).
 int panel_guard_sleep_sec(const panel_guard_t *g, time_t now, int64_t uptime_sec, int wanted_sec);
 
+// The same plan, and whether the 24 h limit shortened it. When it did, the
+// wake at the end of the sleep is not the schedule's: it only has to refresh
+// the panel (show the current picture again), and the schedule's own slot is
+// still ahead.
+bool panel_guard_plan_sleep(const panel_guard_t *g, time_t now, int64_t uptime_sec, int wanted_sec,
+                            int *sleep_sec);
+
 // Whether the panel has gone 24 h or more without a refresh (it needs one
 // even if the schedule has nothing new to show).
 bool panel_guard_overdue(const panel_guard_t *g, time_t now);

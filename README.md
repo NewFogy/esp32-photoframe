@@ -84,6 +84,8 @@ Go to `http://photoframe.local` (or the frame's IP address) to upload photos and
 
 **Deep sleep (default)**: the frame sleeps between scheduled rotations and button presses, and a battery lasts months. The web interface is reachable only while it is awake. **Always-on** (deep sleep off in **Settings > General**) keeps it reachable, which suits Home Assistant, but a battery lasts days to weeks.
 
+**Panel refresh limits**: the 7-color panel is refreshed at most once every 3 minutes and at least once every 24 hours, as its vendor asks. A schedule or a button press that comes sooner than 3 minutes after the last refresh is skipped. A frame whose schedule has no slot within a day (a weekly schedule, or auto rotate off) still wakes once a day to show the current picture again, without touching the network. Over USB it does the same without sleeping.
+
 **Auto rotate** (**Settings > Auto Rotate**) shows a new picture on a schedule, in your time zone (set in **Settings > General**):
 
 - **Storage** rotates through photos stored on the frame (SD card or internal flash), randomly or in order.
