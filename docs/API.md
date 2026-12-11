@@ -468,6 +468,7 @@ Upload an image to an album.
 
 - Content-Type: `multipart/form-data`
 - Fields: `album` (text), `image` (file), `thumbnail` (file, optional)
+- Limits: the body may be at most 8 MiB (`400 Upload too large` before anything is read) and must arrive within 120 seconds (`408 Upload took too long`), however steadily it trickles in. A write that fails, such as a full SD card, answers `500 Failed to write file` and leaves no partial file behind.
 
 ### `POST /api/delete`
 

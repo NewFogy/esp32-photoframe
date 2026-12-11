@@ -17,6 +17,15 @@
 // Largest raw (non-multipart) body accepted for direct display
 #define UPLOAD_MAX_RAW_SIZE (5 * 1024 * 1024)
 
+// Largest multipart body accepted: an image and its thumbnail. The web page
+// sends a few hundred KB; a body past this would fill the storage.
+#define UPLOAD_MAX_MULTIPART_SIZE (8 * 1024 * 1024)
+
+// An upload must finish within this many seconds of its first read, however
+// steadily it trickles in. The idle limit above catches a client that stops;
+// this one catches a client that sends a byte every few seconds.
+#define UPLOAD_MAX_DURATION_SEC 120
+
 // What an http_upload_recv_fn returns for a read that timed out with no data
 // (httpd's HTTPD_SOCK_ERR_TIMEOUT); any other value <= 0 is a failed read
 #define HTTP_UPLOAD_RECV_TIMEOUT (-3)
@@ -28,6 +37,7 @@ typedef enum {
     HTTP_UPLOAD_OK = 0,
     HTTP_UPLOAD_BAD_REQUEST,     // answer 400
     HTTP_UPLOAD_INTERNAL_ERROR,  // answer 500
+    HTTP_UPLOAD_TIMEOUT,         // answer 408
 } http_upload_status_t;
 
 typedef struct {

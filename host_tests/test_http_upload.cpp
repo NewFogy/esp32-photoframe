@@ -3,10 +3,12 @@
 // body receiver, and the name and path checks the image routes apply.
 
 #include <gtest/gtest.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -15,6 +17,7 @@
 #include <vector>
 
 extern "C" {
+#include "esp_timer.h"
 #include "http_upload.h"
 }
 
@@ -34,12 +37,15 @@ struct Body {
     std::deque<int> scripted;
     size_t fail_after = std::string::npos;
     int reads = 0;
+    // Each read moves the fake clock on by this much, to script a slow client
+    int64_t clock_step_us = 0;
 };
 
 int BodyRecv(void *ctx, char *buf, size_t len)
 {
     Body *b = static_cast<Body *>(ctx);
     b->reads++;
+    test_esp_timer_now_us += b->clock_step_us;
     if (!b->scripted.empty()) {
         int r = b->scripted.front();
         b->scripted.pop_front();
@@ -118,6 +124,7 @@ class HttpUploadTest : public ::testing::Test
    protected:
     void SetUp() override
     {
+        test_esp_timer_now_us = 0;
         std::string tmpl = ::testing::TempDir() + "http_upload_XXXXXX";
         std::vector<char> buf(tmpl.begin(), tmpl.end());
         buf.push_back('\0');
@@ -446,6 +453,122 @@ TEST_F(HttpUploadTest, MultipartGivesUpAfterTooManyIdleTimeouts)
     EXPECT_FALSE(Parse(body));
     EXPECT_STREQ(err_.message, "Failed to receive file");
     EXPECT_EQ(body.reads, UPLOAD_MAX_IDLE_TIMEOUTS);
+}
+
+// A body this large would fill the storage: refused before a byte is read
+TEST_F(HttpUploadTest, MultipartRefusesBodiesAboveTheLimit)
+{
+    Body body;
+    body.data = Multipart({{"image", "a.png", "DATA"}});
+    for (int len : {UPLOAD_MAX_MULTIPART_SIZE + 1, 1 << 30, -1, -2147483647 - 1}) {
+        SCOPED_TRACE(len);
+        EXPECT_FALSE(http_upload_parse_multipart(BodyRecv, &body, len, kContentType.c_str(),
+                                                 dir_.c_str(), "img.tmp", "thumb.tmp", &result_,
+                                                 false, &err_));
+        EXPECT_EQ(err_.status, HTTP_UPLOAD_BAD_REQUEST);
+        EXPECT_STREQ(err_.message, "Upload too large");
+        EXPECT_EQ(body.reads, 0);
+        EXPECT_FALSE(Exists(ImagePath()));
+    }
+}
+
+// The limit itself is allowed (only the length is checked here: the body ends
+// early, which is a different error)
+TEST_F(HttpUploadTest, MultipartTakesTheLimitItself)
+{
+    Body body;
+    body.data = Multipart({{"image", "a.png", "DATA"}});
+    http_upload_parse_multipart(BodyRecv, &body, UPLOAD_MAX_MULTIPART_SIZE, kContentType.c_str(),
+                                dir_.c_str(), "img.tmp", "thumb.tmp", &result_, false, &err_);
+    EXPECT_STRNE(err_.message, "Upload too large");
+}
+
+// A client that sends a byte every few seconds never trips the idle limit
+TEST_F(HttpUploadTest, MultipartGivesUpOnATrickleThatRunsPastTheTimeLimit)
+{
+    Body body;
+    body.data = Multipart({{"image", "a.png", Bytes(2000, 9)}});
+    body.chunk = 1;
+    body.clock_step_us = 2 * 1000000;  // two seconds a byte: well inside the idle limit
+    EXPECT_FALSE(Parse(body));
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_TIMEOUT);
+    EXPECT_STREQ(err_.message, "Upload took too long");
+    // It stopped at the limit, not after reading the whole body
+    EXPECT_LE(body.reads, UPLOAD_MAX_DURATION_SEC / 2 + 2);
+    EXPECT_FALSE(Exists(ImagePath()));
+}
+
+TEST_F(HttpUploadTest, MultipartTakesALongUploadThatKeepsMoving)
+{
+    Body body;
+    body.data = Multipart({{"image", "a.png", Bytes(300, 10)}});
+    body.chunk = 10;
+    body.clock_step_us = 1 * 1000000;  // a second per ten bytes: slow, and finishes in time
+    ASSERT_TRUE(Parse(body)) << err_.message;
+    EXPECT_EQ(ReadFile(ImagePath()), Bytes(300, 10));
+}
+
+TEST_F(HttpUploadTest, RawBodyGivesUpOnATrickleThatRunsPastTheTimeLimit)
+{
+    Body body;
+    body.data = Bytes(2000, 11);
+    body.chunk = 1;
+    body.clock_step_us = 2 * 1000000;
+    std::string dest = dir_ + "/raw.tmp";
+    EXPECT_FALSE(http_upload_receive_raw(BodyRecv, &body, body.data.size(), dest.c_str(), &err_));
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_TIMEOUT);
+    EXPECT_STREQ(err_.message, "Upload took too long");
+    EXPECT_LE(body.reads, UPLOAD_MAX_DURATION_SEC / 2 + 2);
+    EXPECT_FALSE(Exists(dest));
+}
+
+// A file that cannot grow any more, as a full SD card behaves
+class FileSizeLimit
+{
+   public:
+    explicit FileSizeLimit(rlim_t bytes)
+    {
+        getrlimit(RLIMIT_FSIZE, &saved_);
+        old_handler_ = signal(SIGXFSZ, SIG_IGN);
+        struct rlimit limit = saved_;
+        limit.rlim_cur = bytes;
+        setrlimit(RLIMIT_FSIZE, &limit);
+    }
+    ~FileSizeLimit()
+    {
+        setrlimit(RLIMIT_FSIZE, &saved_);
+        signal(SIGXFSZ, old_handler_);
+    }
+
+   private:
+    struct rlimit saved_;
+    void (*old_handler_)(int);
+};
+
+// A write that fails must not leave a short file in the album and report success
+TEST_F(HttpUploadTest, MultipartReportsAWriteThatFailsAndRemovesTheFiles)
+{
+    Body body;
+    body.data = Multipart({{"image", "a.png", Bytes(30000, 12)}});
+    body.chunk = 1024;
+    FileSizeLimit limit(4096);
+    EXPECT_FALSE(Parse(body));
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_INTERNAL_ERROR);
+    EXPECT_STREQ(err_.message, "Failed to write file");
+    EXPECT_FALSE(Exists(ImagePath()));
+}
+
+TEST_F(HttpUploadTest, RawBodyReportsAWriteThatFailsAndRemovesTheFile)
+{
+    Body body;
+    body.data = Bytes(30000, 13);
+    body.chunk = 1024;
+    std::string dest = dir_ + "/raw.tmp";
+    FileSizeLimit limit(4096);
+    EXPECT_FALSE(http_upload_receive_raw(BodyRecv, &body, body.data.size(), dest.c_str(), &err_));
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_INTERNAL_ERROR);
+    EXPECT_STREQ(err_.message, "Failed to write file");
+    EXPECT_FALSE(Exists(dest));
 }
 
 // --- raw body ---------------------------------------------------------------

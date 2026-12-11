@@ -9,6 +9,7 @@
 
 #include "album_name.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -38,6 +39,28 @@ static char *find_header_param(char *headers, const char *param)
     return NULL;
 }
 
+// Give up on a multipart body: close the open file, remove what was written so
+// far, and report why
+static bool abandon_multipart(FILE *fp, char *buf, multipart_result_t *result,
+                              http_upload_error_t *err, http_upload_status_t status,
+                              const char *message)
+{
+    if (fp)
+        fclose(fp);
+    if (result->has_image)
+        unlink(result->image_path);
+    if (result->has_thumbnail)
+        unlink(result->thumbnail_path);
+    free(buf);
+    return fail(err, status, message);
+}
+
+// Whether an upload that began at started_us has run past its time limit
+static bool upload_out_of_time(int64_t started_us)
+{
+    return esp_timer_get_time() - started_us > (int64_t) UPLOAD_MAX_DURATION_SEC * 1000000;
+}
+
 bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int content_len,
                                  const char *content_type, const char *base_dir,
                                  const char *image_filename, const char *thumb_filename,
@@ -48,6 +71,14 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
     err->message[0] = '\0';
     result->has_image = false;
     result->has_thumbnail = false;
+
+    // A body this large would fill the storage (which also holds the picture
+    // on the panel); a negative length is one too big for an int
+    if (content_len < 0 || content_len > UPLOAD_MAX_MULTIPART_SIZE) {
+        ESP_LOGW(TAG, "Upload rejected: content length %d exceeds %d", content_len,
+                 UPLOAD_MAX_MULTIPART_SIZE);
+        return fail(err, HTTP_UPLOAD_BAD_REQUEST, "Upload too large");
+    }
 
     // One byte past MULTIPART_BUF_SIZE keeps the data received NUL-terminated,
     // so the header searches below (strstr, strchr) stop at its end
@@ -92,8 +123,16 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
     bool header_parsed = false;
     FILE *fp = NULL;
     int idle_timeouts = 0;
+    const int64_t started_us = esp_timer_get_time();
 
     while (remaining > 0 || buf_len > 0) {
+        // The idle count below only catches a client that stops sending; one
+        // that trickles bytes would otherwise hold the server's only worker
+        if (upload_out_of_time(started_us)) {
+            return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_TIMEOUT,
+                                     "Upload took too long");
+        }
+
         // Part headers are read until the buffer is full; file data a half
         // buffer at a time, keeping room for a boundary split across reads
         if (remaining > 0 && buf_len < (header_parsed ? 2048 : MULTIPART_BUF_SIZE)) {
@@ -105,14 +144,8 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                 continue;
             }
             if (received <= 0) {
-                if (fp)
-                    fclose(fp);
-                if (result->has_image)
-                    unlink(result->image_path);
-                if (result->has_thumbnail)
-                    unlink(result->thumbnail_path);
-                free(buf);
-                return fail(err, HTTP_UPLOAD_INTERNAL_ERROR, "Failed to receive file");
+                return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                         "Failed to receive file");
             }
             idle_timeouts = 0;
 
@@ -221,13 +254,19 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                 if (data_len >= 2 && buf[data_len - 2] == '\r' && buf[data_len - 1] == '\n') {
                     data_len -= 2;
                 }
-                if (fp && data_len > 0) {
-                    fwrite(buf, 1, data_len, fp);
+                if (fp && data_len > 0 && fwrite(buf, 1, data_len, fp) != (size_t) data_len) {
+                    return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                             "Failed to write file");
                 }
 
                 if (fp) {
-                    fclose(fp);
+                    // Buffered writes can surface a full storage only at close
+                    int closed = fclose(fp);
                     fp = NULL;
+                    if (closed != 0) {
+                        return abandon_multipart(NULL, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                                 "Failed to write file");
+                    }
                 }
 
                 int consumed = (boundary_pos - buf) + full_boundary_len;
@@ -241,15 +280,17 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                 // reads, and the CRLF that would precede it
                 int safe_write = buf_len - (full_boundary_len + 1);
                 if (safe_write > 0 && remaining > 0) {
-                    if (fp) {
-                        fwrite(buf, 1, safe_write, fp);
+                    if (fp && fwrite(buf, 1, safe_write, fp) != (size_t) safe_write) {
+                        return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                                 "Failed to write file");
                     }
                     buf_len -= safe_write;
                     memmove(buf, buf + safe_write, buf_len);
                     buf[buf_len] = '\0';
                 } else if (remaining == 0 && buf_len > 0) {
-                    if (fp) {
-                        fwrite(buf, 1, buf_len, fp);
+                    if (fp && fwrite(buf, 1, buf_len, fp) != (size_t) buf_len) {
+                        return abandon_multipart(fp, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                                 "Failed to write file");
                     }
                     buf_len = 0;
                 }
@@ -257,8 +298,9 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
         }
     }
 
-    if (fp) {
-        fclose(fp);
+    if (fp && fclose(fp) != 0) {
+        return abandon_multipart(NULL, buf, result, err, HTTP_UPLOAD_INTERNAL_ERROR,
+                                 "Failed to write file");
     }
     free(buf);
 
@@ -307,7 +349,15 @@ bool http_upload_receive_raw(http_upload_recv_fn recv, void *ctx, size_t content
 
     size_t received = 0;
     int idle_timeouts = 0;
+    const int64_t started_us = esp_timer_get_time();
     while (received < content_len) {
+        if (upload_out_of_time(started_us)) {
+            ESP_LOGE(TAG, "Upload took too long");
+            free(buf);
+            fclose(fp);
+            unlink(dest_path);
+            return fail(err, HTTP_UPLOAD_TIMEOUT, "Upload took too long");
+        }
         size_t to_read = MIN(4096, content_len - received);
         int ret = recv(ctx, buf, to_read);
         if (ret == HTTP_UPLOAD_RECV_TIMEOUT && ++idle_timeouts < UPLOAD_MAX_IDLE_TIMEOUTS) {
@@ -322,12 +372,23 @@ bool http_upload_receive_raw(http_upload_recv_fn recv, void *ctx, size_t content
             return fail(err, HTTP_UPLOAD_INTERNAL_ERROR, "Failed to receive data");
         }
 
-        fwrite(buf, 1, ret, fp);
+        if (fwrite(buf, 1, ret, fp) != (size_t) ret) {
+            ESP_LOGE(TAG, "Failed to write the upload");
+            free(buf);
+            fclose(fp);
+            unlink(dest_path);
+            return fail(err, HTTP_UPLOAD_INTERNAL_ERROR, "Failed to write file");
+        }
         received += ret;
     }
 
     free(buf);
-    fclose(fp);
+    // Buffered writes can surface a full storage only at close
+    if (fclose(fp) != 0) {
+        ESP_LOGE(TAG, "Failed to finish writing the upload");
+        unlink(dest_path);
+        return fail(err, HTTP_UPLOAD_INTERNAL_ERROR, "Failed to write file");
+    }
 
     ESP_LOGI(TAG, "Image received successfully");
     return true;

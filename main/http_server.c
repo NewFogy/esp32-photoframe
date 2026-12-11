@@ -350,10 +350,13 @@ static int upload_recv(void *ctx, char *buf, size_t len)
 
 static void send_upload_error(httpd_req_t *req, const http_upload_error_t *err)
 {
-    httpd_resp_send_err(req,
-                        err->status == HTTP_UPLOAD_BAD_REQUEST ? HTTPD_400_BAD_REQUEST
-                                                               : HTTPD_500_INTERNAL_SERVER_ERROR,
-                        err->message);
+    httpd_err_code_t code = HTTPD_500_INTERNAL_SERVER_ERROR;
+    if (err->status == HTTP_UPLOAD_BAD_REQUEST) {
+        code = HTTPD_400_BAD_REQUEST;
+    } else if (err->status == HTTP_UPLOAD_TIMEOUT) {
+        code = HTTPD_408_REQ_TIMEOUT;
+    }
+    httpd_resp_send_err(req, code, err->message);
 }
 
 // Shared multipart parsing helper (see http_upload.h); the error response is
@@ -1410,11 +1413,13 @@ static esp_err_t config_handler(httpd_req_t *req)
 
         return ESP_OK;
     } else if (req->method == HTTP_POST || req->method == HTTP_PATCH) {
-        size_t buf_size = req->content_len + 1;
-        if (buf_size > 4096) {
+        // Compared before adding the terminator: content_len + 1 wraps to 0
+        // for the largest length, which would pass a check made after it
+        if (req->content_len >= 4096) {
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Request body too large");
             return ESP_FAIL;
         }
+        size_t buf_size = req->content_len + 1;
         char *buf = malloc(buf_size);
         if (!buf) {
             httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
@@ -1422,7 +1427,15 @@ static esp_err_t config_handler(httpd_req_t *req)
         }
 
         int received = 0;
+        const int64_t started_us = esp_timer_get_time();
         while (received < req->content_len) {
+            // A client sending a byte every few seconds never trips the
+            // receive timeout but would hold the only worker for hours
+            if (esp_timer_get_time() - started_us > (int64_t) UPLOAD_MAX_DURATION_SEC * 1000000) {
+                free(buf);
+                httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Request took too long");
+                return ESP_FAIL;
+            }
             int ret = httpd_req_recv(req, buf + received, req->content_len - received);
             if (ret <= 0) {
                 free(buf);
@@ -2140,7 +2153,13 @@ static char *recv_settings_body(httpd_req_t *req)
         return NULL;
     }
     size_t received = 0;
+    const int64_t started_us = esp_timer_get_time();
     while (received < len) {
+        if (esp_timer_get_time() - started_us > (int64_t) UPLOAD_MAX_DURATION_SEC * 1000000) {
+            heap_caps_free(buf);
+            httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Request took too long");
+            return NULL;
+        }
         int ret = httpd_req_recv(req, buf + received, len - received);
         if (ret <= 0) {
             heap_caps_free(buf);
