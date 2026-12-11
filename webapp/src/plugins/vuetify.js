@@ -32,10 +32,11 @@ export default createVuetify({
       light: {
         colors: {
           // Colours that carry text (buttons, links, badges) are dark enough for it:
-          // white on the earlier #ce9160 was 2.7:1, the minimum is 4.5:1
-          primary: "#a0622f",
+          // (purple: white on it is 6.3:1, and it on the light background 5.8:1;
+          // the minimum is 4.5:1)
+          primary: "#7549b0",
           secondary: "#424242",
-          accent: "#82B1FF",
+          accent: "#9575cd",
           error: "#982f2f",
           info: "#2f6398",
           success: "#257a3f",

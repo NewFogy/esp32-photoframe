@@ -807,20 +807,20 @@ function scrollTo(id) {
 <style scoped>
 /* ───────────────────────────────────  TOKENS  ─────────────────────────────────── */
 .page {
-  --paper: #f5efe2;
-  --paper-deep: #ebe1cc;
-  --paper-soft: #faf6ec;
-  --ink: #2b1d0f;
-  --ink-2: #4a3520;
-  --ink-3: #7a6346;
-  --ink-4: #a89478;
-  --rule: #d6c8ad;
-  --accent: #c98a3b;
-  --accent-deep: #a06a26;
-  --accent-soft: #e8c89a;
-  --espresso: #1f140a;
-  --espresso-2: #2c1d10;
-  --cream: #f4ead6;
+  --paper: #ece2f5;
+  --paper-deep: #dccceb;
+  --paper-soft: #f3ecfa;
+  --ink: #1d0f2b;
+  --ink-2: #35204a;
+  --ink-3: #60467a;
+  --ink-4: #9078a8;
+  --rule: #c1add6;
+  --accent: #823bc9;
+  --accent-deep: #6326a0;
+  --accent-soft: #c19ae8;
+  --espresso: #140a1f;
+  --espresso-2: #1e102c;
+  --cream: #e5d6f4;
 
   --serif: "Fraunces", "Iowan Old Style", Georgia, serif;
   --sans: "Manrope", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
@@ -1120,8 +1120,8 @@ em.wonk {
   padding: 1.4rem 1.4rem 1.6rem;
   position: relative;
   box-shadow:
-    0 1px 0 rgba(43, 29, 15, 0.04),
-    0 24px 60px -24px rgba(43, 29, 15, 0.22);
+    0 1px 0 rgba(29, 15, 43, 0.04),
+    0 24px 60px -24px rgba(29, 15, 43, 0.22);
   transform: rotate(-1deg);
 }
 .frame-pp {
@@ -1419,7 +1419,7 @@ em.wonk {
 .board:hover {
   transform: translateY(-3px);
   border-color: var(--accent);
-  box-shadow: 0 18px 40px -22px rgba(43, 29, 15, 0.24);
+  box-shadow: 0 18px 40px -22px rgba(29, 15, 43, 0.24);
 }
 .board-display {
   font-family: var(--serif);
@@ -1678,7 +1678,7 @@ em.wonk {
 .flash-board-meta {
   margin-top: auto;
   padding-top: 1.4rem;
-  border-top: 1px solid rgba(244, 234, 214, 0.2);
+  border-top: 1px solid rgba(229, 214, 244, 0.2);
   display: grid;
   gap: 0.25rem;
 }
@@ -1709,7 +1709,7 @@ em.wonk {
   max-width: none;
 }
 .app-canvas {
-  background: linear-gradient(135deg, #1f140a 0%, #3d2817 55%, #5a3a20 100%);
+  background: linear-gradient(135deg, #140a1f 0%, #2a173d 55%, #3d205a 100%);
   color: var(--cream);
   padding: clamp(3rem, 7vw, 6rem) clamp(1.5rem, 5vw, 4rem);
   position: relative;
@@ -1726,7 +1726,7 @@ em.wonk {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 20% 110%, rgba(232, 200, 154, 0.14), transparent 55%);
+  background: radial-gradient(circle at 20% 110%, rgba(193, 154, 232, 0.14), transparent 55%);
   pointer-events: none;
 }
 @media (max-width: 880px) {
@@ -1754,7 +1754,7 @@ em.wonk {
   color: var(--accent-soft);
 }
 .section-head-light::before {
-  background: rgba(232, 200, 154, 0.4);
+  background: rgba(193, 154, 232, 0.4);
 }
 .section-title-light {
   color: var(--cream);
@@ -1763,7 +1763,7 @@ em.wonk {
   color: var(--accent-soft);
 }
 .section-lede-light {
-  color: rgba(244, 234, 214, 0.78);
+  color: rgba(229, 214, 244, 0.78);
 }
 
 .app-stores {
@@ -1777,8 +1777,8 @@ em.wonk {
   align-items: center;
   gap: 0.85rem;
   padding: 0.95rem 1.4rem;
-  background: rgba(244, 234, 214, 0.06);
-  border: 1px solid rgba(244, 234, 214, 0.2);
+  background: rgba(229, 214, 244, 0.06);
+  border: 1px solid rgba(229, 214, 244, 0.2);
   border-radius: 4px;
   text-decoration: none;
   color: var(--cream);
@@ -1787,7 +1787,7 @@ em.wonk {
     border-color 0.25s;
 }
 .store:hover {
-  background: rgba(244, 234, 214, 0.12);
+  background: rgba(229, 214, 244, 0.12);
   border-color: var(--accent-soft);
 }
 .store > div {
@@ -1817,7 +1817,7 @@ em.wonk {
   align-items: center;
   gap: 0.4rem;
   font-size: 0.82rem;
-  color: rgba(244, 234, 214, 0.7);
+  color: rgba(229, 214, 244, 0.7);
 }
 
 /* ───────────────────────────────  ECOSYSTEM  ─────────────────────────────── */
@@ -1845,7 +1845,7 @@ em.wonk {
 .eco:hover {
   border-color: var(--accent);
   transform: translateY(-3px);
-  box-shadow: 0 18px 40px -22px rgba(43, 29, 15, 0.24);
+  box-shadow: 0 18px 40px -22px rgba(29, 15, 43, 0.24);
 }
 .eco-tag {
   align-self: start;
@@ -1954,7 +1954,7 @@ em.wonk {
 }
 .footer-rule {
   height: 1px;
-  background: rgba(244, 234, 214, 0.12);
+  background: rgba(229, 214, 244, 0.12);
   margin: 2rem auto;
   max-width: 1400px;
 }
@@ -1966,7 +1966,7 @@ em.wonk {
   flex-wrap: wrap;
   gap: 0.5rem;
   font-size: 0.78rem;
-  color: rgba(244, 234, 214, 0.55);
+  color: rgba(229, 214, 244, 0.55);
   letter-spacing: 0.02em;
 }
 </style>
@@ -1975,7 +1975,7 @@ em.wonk {
 /* Global resets so embedded Vuetify/web components inherit the warm palette */
 html,
 body {
-  background: #f5efe2;
+  background: #ece2f5;
 }
 body {
   margin: 0;
