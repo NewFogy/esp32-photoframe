@@ -128,8 +128,20 @@ describe("SyncBanner", () => {
     expect(wrapper.text()).toContain("Putting a picture back on the screen.");
   });
 
+  it("says when it is over and the frame stays awake on USB power", async () => {
+    const { wrapper } = await mounted({ ...SYNC, ending: true, done: true, sleeping: false });
+    expect(wrapper.text()).toContain("Done");
+    expect(wrapper.text()).toContain("The frame stays awake.");
+    expect(wrapper.text()).not.toContain("going to sleep");
+  });
+
   it("says when it is over and the frame sleeps", async () => {
-    const { wrapper } = await mounted({ ...SYNC, ending: true, done: true });
+    const { wrapper } = await mounted({
+      ...SYNC,
+      ending: true,
+      done: true,
+      sleeping: true,
+    });
     expect(wrapper.text()).toContain("Done");
     expect(wrapper.text()).toContain("going to sleep");
   });

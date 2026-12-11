@@ -1,6 +1,7 @@
 #include "sync_mode.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "board_hal.h"
 #include "config_manager.h"
@@ -23,6 +24,7 @@ static const char *TAG = "sync_mode";
 
 static sync_session_t session;
 static bool session_done;
+static bool session_sleeping;  // the end will be followed by sleep (not on USB power)
 static portMUX_TYPE session_lock = portMUX_INITIALIZER_UNLOCKED;
 
 // Draw the "Add photos" screen with the frame's address. False when it was not
@@ -31,7 +33,8 @@ static portMUX_TYPE session_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool show_address_screen(void)
 {
     char ip[16] = {0};
-    if (wifi_manager_get_ip(ip, sizeof(ip)) != ESP_OK || ip[0] == '\0') {
+    if (wifi_manager_get_ip(ip, sizeof(ip)) != ESP_OK || ip[0] == '\0' ||
+        strcmp(ip, "0.0.0.0") == 0) {
         ESP_LOGW(TAG, "No address to show yet; leaving the panel alone");
         return false;
     }
@@ -69,6 +72,7 @@ void sync_mode_begin(bool wifi_up)
     portENTER_CRITICAL(&session_lock);
     sync_session_start(&session, shown);
     session_done = false;
+    session_sleeping = false;
     portEXIT_CRITICAL(&session_lock);
 
     ESP_LOGI(TAG, "Sync started (address screen %s)", shown ? "shown" : "not shown");
@@ -133,14 +137,22 @@ static void restore_panel(sync_after_t after)
     }
 }
 
+// On USB power, or with deep sleep off, the frame stays up as it always has
+static bool will_sleep_after_sync(void)
+{
+    return !board_hal_is_usb_connected() && config_manager_get_deep_sleep_enabled();
+}
+
 static void end_task(void *arg)
 {
     sync_after_t after = (sync_after_t) (intptr_t) arg;
     work_guard_begin();  // sleep and auto-sleep wait for this
     restore_panel(after);
 
+    bool sleeping = will_sleep_after_sync();
     portENTER_CRITICAL(&session_lock);
     session_done = true;
+    session_sleeping = sleeping;
     portEXIT_CRITICAL(&session_lock);
     ESP_LOGI(TAG, "Sync ended");
 
@@ -150,10 +162,12 @@ static void end_task(void *arg)
 
     portENTER_CRITICAL(&session_lock);
     session.active = false;
+    if (!sleeping) {
+        session_done = false;  // nothing more to say: the frame stays up
+    }
     portEXIT_CRITICAL(&session_lock);
 
-    // On USB power, or with deep sleep off, the frame stays up as it always has
-    if (!board_hal_is_usb_connected() && config_manager_get_deep_sleep_enabled()) {
+    if (sleeping) {
         power_manager_enter_sleep();
     }
     vTaskDelete(NULL);
@@ -218,6 +232,7 @@ void sync_mode_finish_before_sleep(void)
 
     portENTER_CRITICAL(&session_lock);
     session_done = true;
+    session_sleeping = true;  // this runs because the frame is about to sleep
     session.active = false;
     portEXIT_CRITICAL(&session_lock);
 }
@@ -227,11 +242,13 @@ void sync_mode_get_state(sync_mode_state_t *out, int own_requests)
     portENTER_CRITICAL(&session_lock);
     sync_session_t copy = session;
     bool done = session_done;
+    bool sleeping = session_sleeping;
     portEXIT_CRITICAL(&session_lock);
 
     out->active = copy.active;
     out->ending = copy.ending;
     out->done = done;
+    out->sleeping = done && sleeping;
     out->address_shown = copy.address_shown;
     out->photos_added = copy.photos_added;
     out->blocked =

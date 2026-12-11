@@ -1075,6 +1075,7 @@ static esp_err_t sync_state_handler(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "active", state.active);
     cJSON_AddBoolToObject(root, "ending", state.ending);
     cJSON_AddBoolToObject(root, "done", state.done);
+    cJSON_AddBoolToObject(root, "sleeping", state.sleeping);
     cJSON_AddBoolToObject(root, "address_shown", state.address_shown);
     cJSON_AddBoolToObject(root, "can_end", state.can_end);
     cJSON_AddStringToObject(root, "blocked", sync_end_reason(state.blocked));

@@ -620,6 +620,7 @@ The state of the sync. Asking also keeps the frame awake.
   "active": true,
   "ending": false,
   "done": false,
+  "sleeping": false,
   "address_shown": true,
   "can_end": true,
   "blocked": "ok",
@@ -629,7 +630,7 @@ The state of the sync. Asking also keeps the frame awake.
 ```
 
 - `active`: a sync is running (it was started by the BOOT button since the frame woke).
-- `ending`/`done`: the end was accepted / has finished. While ending, `refresh_in` is the seconds until the panel may change (it needs 3 minutes after the address screen); the frame sleeps a few seconds after `done`.
+- `ending`/`done`: the end was accepted / has finished. While ending, `refresh_in` is the seconds until the panel may change (it needs 3 minutes after the address screen). `sleeping` is set with `done` when the frame goes to sleep a few seconds later; on USB power, or with deep sleep off, it stays up and `done` clears after a few seconds.
 - `can_end` and `blocked`: whether `POST /api/sync/end` would be accepted. `blocked` is `ok`, `uploading` (a photo is being saved), `page_busy` (the page reported it is working), `ending` or `not_active`.
 - `photos_added`: photos saved to an album since the sync started.
 

@@ -26,6 +26,7 @@ export const useSyncStore = defineStore("sync", () => {
   const active = computed(() => !!state.value?.active);
   const ending = computed(() => !!state.value?.ending || endRequested.value);
   const done = computed(() => !!state.value?.done);
+  const sleeping = computed(() => !!state.value?.sleeping);
   const refreshIn = computed(() => state.value?.refresh_in ?? 0);
   const photosAdded = computed(() => state.value?.photos_added ?? 0);
   const addressShown = computed(() => !!state.value?.address_shown);
@@ -147,6 +148,7 @@ export const useSyncStore = defineStore("sync", () => {
     active,
     ending,
     done,
+    sleeping,
     refreshIn,
     photosAdded,
     addressShown,

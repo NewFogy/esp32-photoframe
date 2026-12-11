@@ -41,7 +41,8 @@ void sync_mode_finish_before_sleep(void);
 typedef struct {
     bool active;
     bool ending;
-    bool done;                  // the end finished; the frame is about to sleep
+    bool done;                  // the end finished
+    bool sleeping;              // ... and the frame is about to sleep (not on USB power)
     bool address_shown;         // the address QR screen was drawn
     bool can_end;               // End Sync would be accepted now
     sync_end_result_t blocked;  // why not, when can_end is false

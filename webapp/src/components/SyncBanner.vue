@@ -26,7 +26,10 @@ const photos = computed(() =>
   >
     <template v-if="sync.done">
       <div class="text-subtitle-1">Done</div>
-      <div>The frame is going to sleep. Press its wake button to add more photos.</div>
+      <div v-if="sync.sleeping">
+        The frame is going to sleep. Press its wake button to add more photos.
+      </div>
+      <div v-else>The frame stays awake.</div>
     </template>
 
     <template v-else-if="sync.ending">
