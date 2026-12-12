@@ -47,6 +47,14 @@ option(HOST_WERROR "Treat compiler warnings as errors" OFF)
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-unused-variable)
 if(HOST_WERROR)
   add_compile_options(-Werror)
+  # Newer clang (the one on Ubuntu runners) warns about every field a designated initializer
+  # leaves out; the tests fill in only the fields they care about, on purpose
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag(-Wno-missing-designated-field-initializers
+                          HAVE_NO_MISSING_DESIGNATED_FIELD_INITIALIZERS)
+  if(HAVE_NO_MISSING_DESIGNATED_FIELD_INITIALIZERS)
+    add_compile_options(-Wno-missing-designated-field-initializers)
+  endif()
 endif()
 if(HOST_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
