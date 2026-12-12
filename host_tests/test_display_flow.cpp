@@ -490,7 +490,7 @@ TEST_F(DisplayFlowTest, StreamFileDisplaysJpegAndReleasesTheSource)
     test_jpeg_height = 96;
     fake_display_reset();
     std::string kept = Upload(MinimalJpeg(160, 96));
-    display_publish_t pub = {.display_name = CURRENT_JPG_PATH};
+    display_publish_t pub = {.display_name = CURRENT_JPG_PATH, .save_path = nullptr};
     ASSERT_EQ(display_flow_stream_file(kept.c_str(), IMAGE_FORMAT_JPG, DITHER_FLOYD_STEINBERG, &pub,
                                        false),
               ESP_OK);

@@ -43,7 +43,10 @@ class SyncReadyScreen(unittest.TestCase):
             for w, h in self.sizes():
                 with self.subTest(size=(w, h)):
                     svg = generate(w, h)[0]
-                    self.assertEqual(set(re.findall(r"#[0-9a-fA-F]{6}", svg.lower())) - allowed, set())
+                    self.assertEqual(
+                        set(re.findall(r"#[0-9a-fA-F]{6}", svg.lower())) - allowed,
+                        set(),
+                    )
                     self.assertNotIn("opacity", svg)  # a grey is a dither pattern
 
     def test_no_screen_mentions_an_app_or_has_a_second_code(self):
