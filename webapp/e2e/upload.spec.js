@@ -43,7 +43,7 @@ test.describe("upload to an album @mock", () => {
     // Choosing a photo opens the editor, with its style and adjustments beside it
     await expect(page.getByText("Photo style and adjustments")).toBeVisible();
 
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
 
     const image = await uploadedImage(mock, "Default");
@@ -79,7 +79,7 @@ test.describe("upload to an album @mock", () => {
     };
     const uploadNow = async () => {
       const before = (await mock.state()).albums.Default.images.length;
-      await page.getByRole("button", { name: "Upload", exact: true }).click();
+      await page.getByRole("button", { name: "Save to album", exact: true }).click();
       await expect
         .poll(async () => (await mock.state()).albums.Default.images.length)
         .toBe(before + 1);
@@ -129,7 +129,7 @@ test.describe("upload to an album @mock", () => {
   test("uploads into the album picked on the card", async ({ page, mock }) => {
     await choosePhoto(page);
     await selectOption(page, "Album", "Vacation (Storage)");
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
 
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
     const upload = (await mock.requests({ path: "/api/upload" }))[0];
@@ -142,7 +142,7 @@ test.describe("upload to an album @mock", () => {
     mock,
   }) => {
     await choosePhoto(page);
-    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("button", { name: "Show on frame", exact: true }).click();
 
     await expect.poll(async () => (await mock.state()).displayed?.source).toBe("direct");
     const state = await mock.state();
@@ -168,7 +168,7 @@ test.describe("upload to an album @mock", () => {
     await page.getByTitle("Rotate right").click();
     await page.getByRole("button", { name: "Fit", exact: true }).click();
     await page.getByRole("button", { name: "Black", exact: true }).click();
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
 
     const image = await uploadedImage(mock, "Default");
@@ -243,7 +243,7 @@ test.describe("display-only board @mock", () => {
     await openApp(page);
     await choosePhoto(page);
     await expect(page.getByRole("combobox", { name: "Album" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("button", { name: "Show on frame", exact: true }).click();
 
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
     expect((await mock.state()).displayed.source).toBe("direct");
@@ -257,7 +257,7 @@ test.describe("4-level gray board @mock", () => {
   test("dithers to the panel's four gray levels", async ({ page, mock }) => {
     await openApp(page);
     await choosePhoto(page);
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
     await expect(page.getByText("Click or drag image to upload")).toBeVisible();
 
     const image = await uploadedImage(mock, "Default");

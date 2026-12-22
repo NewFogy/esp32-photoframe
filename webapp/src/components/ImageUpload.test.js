@@ -146,7 +146,7 @@ describe("uploading", () => {
     const { wrapper, fetch, settings } = await mounted();
     settings.appliedOrientation = "portrait";
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
 
     expect(lib.processImage).toHaveBeenCalledWith(
@@ -183,7 +183,7 @@ describe("uploading", () => {
   it("Display sends it to the panel and keeps the editor open", async () => {
     const { wrapper, fetch } = await mounted();
     await choosePhoto(wrapper);
-    await button(wrapper, "Display").trigger("click");
+    await button(wrapper, "Show on frame").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch.to("POST /api/display-image")).toHaveLength(1);
     expect(fetch.to("POST /api/upload")).toHaveLength(0);
@@ -193,8 +193,8 @@ describe("uploading", () => {
   it("without storage its only button displays directly and resets", async () => {
     const { wrapper, fetch } = await mounted({}, { ...STORAGE, sdcard_inserted: false });
     await choosePhoto(wrapper);
-    expect(button(wrapper, "Upload")).toBeUndefined();
-    await button(wrapper, "Display").trigger("click");
+    expect(button(wrapper, "Save to album")).toBeUndefined();
+    await button(wrapper, "Show on frame").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch.to("POST /api/display-image")).toHaveLength(1);
     expect(wrapper.find(".image-processing").exists()).toBe(false);
@@ -203,7 +203,7 @@ describe("uploading", () => {
   it("writes grayscale levels for a grayscale panel", async () => {
     const { wrapper } = await mounted({}, { ...STORAGE, display_type: "gc4" });
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(lib.createEPDGZ).toHaveBeenCalledWith(expect.anything(), { grayscale: true });
   });
@@ -400,7 +400,7 @@ describe("uploading", () => {
     const { wrapper, app } = await mounted();
     app.albums = [{ name: "Trips & Hikes", enabled: false }];
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(snackbar()).toContain("Saved to Trips & Hikes, which is in Storage");
   });
@@ -409,7 +409,7 @@ describe("uploading", () => {
     const { wrapper, app } = await mounted();
     app.albums = [{ name: "Trips & Hikes", enabled: true }];
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(snackbar()).not.toContain("in Storage");
   });
@@ -433,7 +433,7 @@ describe("uploading", () => {
       "POST /api/upload": textResponse("Upload incomplete - expected image and thumbnail", 400),
     });
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(wrapper.find(".image-processing").exists()).toBe(true);
     expect(fetch.to("GET /api/images")).toHaveLength(0);
@@ -446,7 +446,7 @@ describe("uploading", () => {
       "POST /api/upload": new TypeError("Failed to fetch"),
     });
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(wrapper.find(".image-processing").exists()).toBe(true);
     expect(snackbar()).toContain("Could not reach the frame");
@@ -455,7 +455,7 @@ describe("uploading", () => {
   it("gives the upload a time limit, so a silent frame cannot hold the sync open", async () => {
     const { wrapper, fetch } = await mounted();
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/upload"),
@@ -467,7 +467,7 @@ describe("uploading", () => {
     const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
     const { wrapper } = await mounted({ "POST /api/upload": timeout });
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(snackbar()).toContain("took too long to answer");
   });
@@ -478,7 +478,7 @@ describe("uploading", () => {
     });
     const { wrapper, fetch } = await mounted();
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(snackbar()).toContain("could not be prepared");
     expect(snackbar()).not.toContain("Could not reach the frame");
@@ -490,7 +490,7 @@ describe("uploading", () => {
       "POST /api/upload": textResponse("", 507),
     });
     await choosePhoto(wrapper);
-    await button(wrapper, "Upload").trigger("click");
+    await button(wrapper, "Save to album").trigger("click");
     await vi.advanceTimersByTimeAsync(0);
     expect(snackbar()).toContain("HTTP 507");
   });

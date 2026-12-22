@@ -766,16 +766,23 @@ onUnmounted(() => syncStore.setEditorBusy(false));
       <v-btn
         v-if="canSaveToAlbum"
         color="secondary"
-        class="mr-2"
+        size="large"
+        class="mr-2 px-6"
         :loading="uploading"
         @click="uploadImage('display')"
       >
         <v-icon icon="mdi-monitor" start />
-        Display
+        Show on frame
       </v-btn>
-      <v-btn color="primary" :loading="uploading" @click="uploadImage('upload')">
+      <v-btn
+        color="primary"
+        size="large"
+        class="px-6"
+        :loading="uploading"
+        @click="uploadImage('upload')"
+      >
         <v-icon :icon="canSaveToAlbum ? 'mdi-upload' : 'mdi-monitor'" start />
-        {{ canSaveToAlbum ? "Upload" : "Display" }}
+        {{ canSaveToAlbum ? "Save to album" : "Show on frame" }}
       </v-btn>
     </v-card-actions>
 

@@ -31,7 +31,7 @@ test.describe("on the real frame @device", () => {
     await expect(page.getByText("Processed →")).toBeVisible();
     await selectOption(page, "Album", `${album} (On display)`);
     const uploaded = page.waitForResponse((r) => r.url().includes("/api/upload"));
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
     const res = await uploaded;
     expect(res.status()).toBe(200);
     expect((await res.json()).filepath).toMatch(new RegExp(`/${album}/[0-9a-z]{12}\\.epdgz$`));

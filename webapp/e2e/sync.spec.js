@@ -85,7 +85,7 @@ test.describe("sync mode @mock", () => {
     await expect.poll(async () => (await mock.state()).sync.pageBusy).toBe(true);
 
     // Uploading it frees both, and the page counts the photo
-    await page.getByRole("button", { name: "Upload", exact: true }).click();
+    await page.getByRole("button", { name: "Save to album", exact: true }).click();
     await expect.poll(async () => (await mock.state()).sync.pageBusy, SLOW).toBe(false);
     await expect(banner(page).getByText("1 photo added.")).toBeVisible(SLOW);
     await expect(endButton(page)).toBeEnabled(SLOW);
