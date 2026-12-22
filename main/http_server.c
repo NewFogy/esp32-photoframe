@@ -2062,6 +2062,9 @@ static esp_err_t system_info_handler(httpd_req_t *req)
     cJSON_AddStringToObject(response, "board_name", BOARD_HAL_NAME);
     cJSON_AddStringToObject(response, "display_type", BOARD_HAL_DISPLAY_TYPE);
     panel_store_add_json(response);
+    // Seconds until the panel may be refreshed next (0 when it may change at
+    // once): the page counts down to the next change with it
+    cJSON_AddNumberToObject(response, "refresh_wait_sec", display_manager_refresh_wait_sec());
     cJSON_AddStringToObject(response, "wakeup_key_name", BOARD_HAL_WAKEUP_KEY_NAME);
 
     storage_type_t storage_type = storage_get_type();

@@ -101,6 +101,7 @@ Get device system information.
   "width": 800,
   "height": 480,
   "display_type": "spectra6",
+  "refresh_wait_sec": 0,
   "panel": "7in3_spectra6",
   "panels": [
     {
@@ -130,6 +131,10 @@ Get device system information.
   "last_crash": null
 }
 ```
+
+`refresh_wait_sec` is the seconds until the panel may be refreshed next — the
+3 minute gap after the last refresh; `0` when it may change at once. The page
+counts down to the next change with it.
 
 `width`, `height` and `display_type` are those of the panel the board drives.
 `display_type` is the color model the picture is dithered for: `spectra6`
