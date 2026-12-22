@@ -67,6 +67,18 @@ describe("preparePhoto", () => {
     });
   });
 
+  it("names the output with deps.baseName so an edit replaces the photo", async () => {
+    const processor = fakeProcessor();
+    const decode = vi.fn(async () => document.createElement("canvas"));
+    const prepared = await preparePhoto({ name: "IMG_1.jpg" }, CTX(processor), {
+      decode,
+      now: 1700000000000,
+      baseName: "holiday",
+    });
+    expect(prepared.rawFilename).toBe("holiday.epdgz");
+    expect(prepared.thumbFilename).toBe("holiday.jpg");
+  });
+
   it("decodes at twice the panel, dithers at cover framing and packs the panel format", async () => {
     const processor = fakeProcessor();
     const decode = vi.fn(async () => document.createElement("canvas"));

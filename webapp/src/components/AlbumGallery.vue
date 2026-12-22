@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import { useAppStore } from "../stores";
+import PhotoEditDialog from "./PhotoEditDialog.vue";
 
 const appStore = useAppStore();
 
@@ -13,6 +14,8 @@ const displayDialog = ref(false);
 const imageToDisplay = ref(null);
 const deleteImageDialog = ref(false);
 const imageToDelete = ref(null);
+const editDialog = ref(false);
+const imageToEdit = ref(null);
 
 // The store says whether an action worked; the dialogs used to close as if it had, whatever the frame
 // answered (a name with a slash, an album that exists, a card that is busy).
@@ -80,6 +83,18 @@ async function deleteImage() {
     imageToDelete.value = null;
     deleteImageDialog.value = false;
   }
+}
+
+// Edit a photo from the picture it was made from; the dialog re-uploads it
+// under the same name, replacing the stored one
+function startEdit(image) {
+  imageToEdit.value = image;
+  editDialog.value = true;
+}
+
+// The edit replaced the photo: show the updated one
+function onEdited() {
+  appStore.loadImages(appStore.selectedAlbum);
 }
 
 function getThumbnailUrl(image) {
@@ -199,6 +214,17 @@ function getThumbnailUrl(image) {
                   image.filename
                 }}</span>
               </div>
+              <div v-if="appStore.systemInfo.sdcard_inserted" class="edit-hotspot">
+                <v-btn
+                  icon="mdi-image-edit"
+                  size="x-small"
+                  color="primary"
+                  class="edit-overlay"
+                  title="Edit image"
+                  aria-label="Edit image"
+                  @click.stop="startEdit(image)"
+                />
+              </div>
               <div class="delete-hotspot">
                 <v-btn
                   icon="mdi-delete"
@@ -311,6 +337,8 @@ function getThumbnailUrl(image) {
     </v-card>
   </v-dialog>
 
+  <PhotoEditDialog v-model="editDialog" :image="imageToEdit" @saved="onEdited" />
+
   <v-snackbar v-model="galleryMessageOpen" color="error" :timeout="6000">
     {{ galleryMessage }}
   </v-snackbar>
@@ -355,6 +383,14 @@ function getThumbnailUrl(image) {
   height: 48px;
   z-index: 1;
 }
+.edit-hotspot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  z-index: 1;
+}
 .delete-overlay {
   position: absolute;
   top: 4px;
@@ -369,9 +405,22 @@ function getThumbnailUrl(image) {
 .delete-overlay:focus-visible {
   opacity: 1;
 }
+.edit-overlay {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.image-card:hover .edit-overlay,
+.image-card:focus-within .edit-overlay,
+.edit-overlay:focus-visible {
+  opacity: 1;
+}
 /* Touch screens have no hover: keep the button visible, with a finger-sized target. */
 @media (hover: none) {
-  .image-card .delete-overlay {
+  .image-card .delete-overlay,
+  .image-card .edit-overlay {
     opacity: 0.92;
     width: 44px;
     height: 44px;

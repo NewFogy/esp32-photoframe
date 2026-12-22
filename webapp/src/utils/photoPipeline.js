@@ -75,7 +75,9 @@ export async function describeRefusal(response) {
 //        "custom" needs a hand-placed picture, which a batch has no one to do).
 // deps.decode and deps.now are for tests. deps.transform, deps.zoom, deps.panX
 // and deps.panY are one photo's own edits (a staged photo opened for editing);
-// without them the photo is prepared as decoded.
+// without them the photo is prepared as decoded. deps.baseName names the
+// output (an edit re-using a stored photo's name replaces it instead of adding
+// a second copy); without it the name is derived from the file.
 export async function preparePhoto(file, ctx, deps = {}) {
   const decode = deps.decode ?? decodePhoto;
   const now = deps.now ?? Date.now();
@@ -118,7 +120,7 @@ export async function preparePhoto(file, ctx, deps = {}) {
       throw new PhotoError("A preview of this photo could not be made. Try it again.");
     }
 
-    const baseName = uploadBaseName(file.name, now);
+    const baseName = deps.baseName ?? uploadBaseName(file.name, now);
     return {
       rawBlob: new Blob([compressed], { type: "application/gzip" }),
       rawFilename: `${baseName}.epdgz`,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 import AlbumGallery from "./AlbumGallery.vue";
 import { useAppStore } from "../stores";
 import { fakeFetch, textResponse } from "../test/fakeFetch.js";
@@ -10,10 +11,17 @@ const IMAGES = [
   { filename: "raw.epdgz", album: "Trips & Hikes" },
 ];
 
-function mounted(routes = {}) {
+// Stands in for the edit dialog: shows which photo it was opened with
+const PhotoEditDialogStub = defineComponent({
+  props: { modelValue: { type: Boolean, default: false }, image: { type: Object, default: null } },
+  setup: (props) => () =>
+    props.modelValue ? h("div", { class: "edit-dialog-stub" }, props.image?.filename ?? "") : null,
+});
+
+function mounted(routes = {}, stubs = {}) {
   const fetch = fakeFetch(routes);
   vi.stubGlobal("fetch", fetch);
-  const wrapper = mountApp(AlbumGallery, { attachTo: document.body });
+  const wrapper = mountApp(AlbumGallery, { global: { stubs }, attachTo: document.body });
   const store = useAppStore();
   store.systemInfo = { ...store.systemInfo, sdcard_inserted: true };
   store.albums = [
@@ -33,6 +41,27 @@ afterEach(() => {
 });
 
 describe("AlbumGallery", () => {
+  it("offers an edit button per photo when the frame has an SD card", async () => {
+    const { wrapper } = mounted();
+    await flushPromises();
+    expect(wrapper.findAll('button[aria-label="Edit image"]')).toHaveLength(IMAGES.length);
+  });
+
+  it("offers no edit button when the frame has no SD card", async () => {
+    const { wrapper, store } = mounted();
+    store.systemInfo = { ...store.systemInfo, sdcard_inserted: false };
+    await flushPromises();
+    expect(wrapper.findAll('button[aria-label="Edit image"]')).toHaveLength(0);
+  });
+
+  it("opens the edit dialog for the photo that was clicked", async () => {
+    const { wrapper } = mounted({}, { PhotoEditDialog: PhotoEditDialogStub });
+    await flushPromises();
+    await wrapper.findAll('button[aria-label="Edit image"]')[1].trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".edit-dialog-stub").text()).toBe("raw.epdgz");
+  });
+
   it("lists Default first and offers no delete for it", async () => {
     const { wrapper } = mounted();
     await flushPromises();
