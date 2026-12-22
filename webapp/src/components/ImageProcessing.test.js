@@ -171,6 +171,29 @@ describe("ImageProcessing frame orientation", () => {
   });
 });
 
+describe("ImageProcessing staged edits", () => {
+  it("opens with the turn and layout a staged photo was edited with", async () => {
+    const wrapper = await withPhoto({
+      initialTransform: { rotation: 90, flipH: false },
+      initialLayout: { zoom: 1.5, panX: 10, panY: 20 },
+    });
+    // The turn is applied before dithering: 90° swaps the picture's sides
+    const preview = lib.processImage.mock.calls.find(([, o]) => o.usePerceivedOutput);
+    expect(preview[0].width).toBe(480);
+    expect(preview[0].height).toBe(640);
+    const params = exposed(wrapper).getUploadParams();
+    expect(params.transform).toMatchObject({ rotation: 90 });
+    expect(params.zoom).toBe(1.5);
+    expect(params.panX).toBe(10);
+    expect(params.panY).toBe(20);
+  });
+
+  it("still starts a photo without edits unrotated", async () => {
+    const wrapper = await withPhoto();
+    expect(exposed(wrapper).getUploadParams().transform).toMatchObject({ rotation: 0 });
+  });
+});
+
 describe("ImageProcessing palette", () => {
   it("uses the calibrated colours of a colour panel", async () => {
     const palette = { black: { r: 1, g: 1, b: 1 } };

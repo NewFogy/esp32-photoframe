@@ -308,18 +308,43 @@ describe("uploading", () => {
       expect(wrapper.text()).toContain("Choose several photos to add them all at once");
     });
 
-    it("adds several photos to the batch, for the selected album, without opening the editor", async () => {
+    it("stages several photos for review, without opening the editor or sending anything", async () => {
+      const { wrapper, fetch } = await mounted();
+      await chooseMany(wrapper, ["a.jpg", "b.jpg", "c.jpg"]);
+      expect(wrapper.findAll(".staged-row")).toHaveLength(3);
+      expect(wrapper.text()).toContain("Ready to add (3)");
+      expect(wrapper.find(".image-processing").exists()).toBe(false);
+      expect(fetch.to("POST /api/upload")).toHaveLength(0);
+    });
+
+    it("removes one staged photo, and can clear them all", async () => {
+      const { wrapper } = await mounted();
+      await chooseMany(wrapper, ["a.jpg", "b.jpg"]);
+      await wrapper.findAll('button[aria-label="Remove photo"]')[0].trigger("click");
+      expect(wrapper.findAll(".staged-row")).toHaveLength(1);
+      expect(wrapper.text()).toContain("Ready to add (1)");
+      await button(wrapper, "Clear all").trigger("click");
+      expect(wrapper.find(".staged-card").exists()).toBe(false);
+    });
+
+    it("opens a staged photo for editing and keeps its edits for the batch", async () => {
       const { wrapper } = await mounted();
       const uploads = useUploadsStore();
-      uploads.enqueue = vi.fn();
-      await chooseMany(wrapper, ["a.jpg", "b.jpg", "c.jpg"]);
-      expect(uploads.enqueue).toHaveBeenCalledTimes(1);
-      expect(uploads.enqueue.mock.calls[0][0].map((f) => f.name)).toEqual([
-        "a.jpg",
-        "b.jpg",
-        "c.jpg",
-      ]);
+      // Two photos: one opens the editor straight away, several are staged
+      await chooseMany(wrapper, ["a.jpg", "b.jpg"]);
+      await wrapper.findAll(".staged-row button")[0].trigger("click");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(wrapper.find(".image-processing").exists()).toBe(true);
+      // The editor offers its own edits, not the album buttons
+      expect(button(wrapper, "Apply edits")).toBeTruthy();
+      expect(button(wrapper, "Save to album")).toBeUndefined();
+
+      await button(wrapper, "Apply edits").trigger("click");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(uploads.staged[0].edits).toBeTruthy();
       expect(wrapper.find(".image-processing").exists()).toBe(false);
+      expect(wrapper.text()).toContain("· edited");
     });
 
     it("still opens the editor for one photo", async () => {
@@ -360,7 +385,7 @@ describe("uploading", () => {
       expect(fetch.to("GET /api/images").some((c) => c.query.album === "Holiday")).toBe(true);
     });
 
-    it("sends the batch to the album chosen in that box", async () => {
+    it("sends the staged photos to the album chosen in that box, on Save all", async () => {
       const { wrapper, app } = await mounted();
       app.albums = [
         { name: "Default", enabled: true },
@@ -368,10 +393,15 @@ describe("uploading", () => {
       ];
       app.selectedAlbum = "Holiday";
       const uploads = useUploadsStore();
-      uploads.enqueue = vi.fn();
       await chooseMany(wrapper, ["a.jpg", "b.jpg"]);
-      expect(uploads.enqueue).toHaveBeenCalled();
-      expect(app.selectedAlbum).toBe("Holiday");
+      // Each photo keeps the album it was chosen for
+      expect(uploads.staged.every((i) => i.album === "Holiday")).toBe(true);
+
+      await button(wrapper, "Save all photos").trigger("click");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(uploads.staged).toHaveLength(0);
+      expect(uploads.items).toHaveLength(2);
+      expect(uploads.items.every((i) => i.album === "Holiday")).toBe(true);
     });
 
     it("has no album box on a frame without storage, or while a photo is being edited", async () => {

@@ -112,8 +112,9 @@ async function onFileSelected(event) {
     return;
   }
 
-  // One photo opens the editor; several are added as they are, at the default
-  // framing, each with its own progress (UploadQueue)
+  // One photo opens the editor; several are staged: each can be opened for
+  // editing, and they all go to the frame together on "Save all photos", each
+  // with its own progress (UploadQueue)
   if (files.length > 1) {
     if (!canSaveToAlbum.value) {
       showMessage(
@@ -121,12 +122,41 @@ async function onFileSelected(event) {
         "error"
       );
     } else {
-      uploadsStore.enqueue(files);
+      await uploadsStore.stage(files);
     }
     if (fileInput.value) fileInput.value.value = "";
     return;
   }
   await processFile(files[0]);
+}
+
+// A staged photo opened for editing: the editor works on its file, and what
+// comes back is kept as the photo's own edits until "Save all photos"
+const editingStagedId = ref(null);
+const editingStagedItem = computed(
+  () => uploadsStore.staged.find((i) => i.id === editingStagedId.value) ?? null
+);
+
+async function editStaged(item) {
+  editingStagedId.value = item.id;
+  await processFile(item.file);
+}
+
+function closeStagedEdit() {
+  editingStagedId.value = null;
+  resetUpload();
+}
+
+function applyStagedEdits() {
+  if (editingStagedId.value == null) return;
+  const up = imageProcessingRef.value?.getUploadParams() ?? {};
+  uploadsStore.setStagedEdits(editingStagedId.value, {
+    transform: up.transform ?? { ...IDENTITY },
+    zoom: up.zoom,
+    panX: up.panX,
+    panY: up.panY,
+  });
+  closeStagedEdit();
 }
 
 async function processFile(file) {
@@ -703,10 +733,13 @@ onUnmounted(() => syncStore.setEditorBusy(false));
       <div v-else :class="{ 'edit-split': wideEdit }">
         <div class="edit-preview">
           <ImageProcessing
+            :key="editingStagedId ?? 'single'"
             ref="imageProcessingRef"
             :image-file="selectedFile"
             :params="settingsStore.params"
             :palette="settingsStore.palette"
+            :initial-transform="editingStagedItem?.edits?.transform ?? null"
+            :initial-layout="editingStagedItem?.edits ?? null"
             :tone-curve-teleport="wideEdit ? '#tone-curve-slot' : null"
             @processed="processedResult = $event"
             @error="onImageUnreadable"
@@ -742,48 +775,107 @@ onUnmounted(() => syncStore.setEditorBusy(false));
         </v-expansion-panels>
       </div>
 
+      <!-- Photos chosen but not sent: open one for editing, or send them all -->
+      <v-card
+        v-if="!showPreview && uploadsStore.staged.length"
+        variant="outlined"
+        class="mt-4 staged-card"
+      >
+        <v-card-title class="d-flex align-center flex-wrap ga-2">
+          <v-icon icon="mdi-image-multiple" class="mr-2" />
+          Ready to add ({{ uploadsStore.staged.length }})
+          <v-spacer />
+          <v-btn
+            color="primary"
+            size="large"
+            class="px-6"
+            data-test="save-all-photos"
+            @click="uploadsStore.saveAllStaged()"
+          >
+            <v-icon icon="mdi-upload" start />
+            Save all photos
+          </v-btn>
+          <v-btn variant="text" @click="uploadsStore.clearStaged()">Clear all</v-btn>
+        </v-card-title>
+        <v-card-text class="pt-0">
+          <div
+            v-for="item in uploadsStore.staged"
+            :key="item.id"
+            class="d-flex align-center ga-3 mb-2 staged-row"
+          >
+            <img v-if="item.thumbUrl" :src="item.thumbUrl" :alt="item.name" class="staged-thumb" />
+            <v-icon v-else icon="mdi-image" size="40" />
+            <div class="flex-grow-1" style="min-width: 0">
+              <div class="text-body-2 text-truncated">{{ item.name }}</div>
+              <div class="text-caption text-medium-emphasis">
+                {{ formatStorageBytes(item.size) }}
+                <template v-if="item.edits"> · edited</template>
+              </div>
+            </div>
+            <v-btn size="small" variant="outlined" @click="editStaged(item)">Edit</v-btn>
+            <v-btn
+              size="small"
+              variant="text"
+              icon="mdi-close"
+              aria-label="Remove photo"
+              @click="uploadsStore.unstage(item.id)"
+            />
+          </div>
+        </v-card-text>
+      </v-card>
+
       <!-- Several photos added at once, each with its progress -->
       <UploadQueue class="mt-4" />
     </v-card-text>
 
     <v-card-actions v-if="showPreview" class="px-4 pb-4 flex-wrap" style="gap: 8px">
-      <v-btn variant="text" @click="resetUpload"> Cancel </v-btn>
-      <v-spacer />
-      <v-select
-        v-if="canSaveToAlbum"
-        :model-value="appStore.selectedAlbum"
-        :items="albumChoices"
-        item-title="title"
-        item-value="value"
-        label="Album"
-        variant="outlined"
-        density="comfortable"
-        hide-details
-        style="max-width: 260px; min-width: 160px"
-        class="mr-2"
-        @update:model-value="appStore.selectAlbum"
-      />
-      <v-btn
-        v-if="canSaveToAlbum"
-        color="secondary"
-        size="large"
-        class="mr-2 px-6"
-        :loading="uploading"
-        @click="uploadImage('display')"
-      >
-        <v-icon icon="mdi-monitor" start />
-        Show on frame
-      </v-btn>
-      <v-btn
-        color="primary"
-        size="large"
-        class="px-6"
-        :loading="uploading"
-        @click="uploadImage('upload')"
-      >
-        <v-icon :icon="canSaveToAlbum ? 'mdi-upload' : 'mdi-monitor'" start />
-        {{ canSaveToAlbum ? "Save to album" : "Show on frame" }}
-      </v-btn>
+      <template v-if="editingStagedId != null">
+        <v-btn variant="text" @click="closeStagedEdit"> Cancel </v-btn>
+        <v-spacer />
+        <v-btn color="primary" size="large" class="px-6" @click="applyStagedEdits">
+          <v-icon icon="mdi-check" start />
+          Apply edits
+        </v-btn>
+      </template>
+      <template v-else>
+        <v-btn variant="text" @click="resetUpload"> Cancel </v-btn>
+        <v-spacer />
+        <v-select
+          v-if="canSaveToAlbum"
+          :model-value="appStore.selectedAlbum"
+          :items="albumChoices"
+          item-title="title"
+          item-value="value"
+          label="Album"
+          variant="outlined"
+          density="comfortable"
+          hide-details
+          style="max-width: 260px; min-width: 160px"
+          class="mr-2"
+          @update:model-value="appStore.selectAlbum"
+        />
+        <v-btn
+          v-if="canSaveToAlbum"
+          color="secondary"
+          size="large"
+          class="mr-2 px-6"
+          :loading="uploading"
+          @click="uploadImage('display')"
+        >
+          <v-icon icon="mdi-monitor" start />
+          Show on frame
+        </v-btn>
+        <v-btn
+          color="primary"
+          size="large"
+          class="px-6"
+          :loading="uploading"
+          @click="uploadImage('upload')"
+        >
+          <v-icon :icon="canSaveToAlbum ? 'mdi-upload' : 'mdi-monitor'" start />
+          {{ canSaveToAlbum ? "Save to album" : "Show on frame" }}
+        </v-btn>
+      </template>
     </v-card-actions>
 
     <!-- Upload Progress -->
@@ -856,6 +948,13 @@ onUnmounted(() => syncStore.setEditorBusy(false));
 </template>
 
 <style scoped>
+.staged-thumb {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
 .upload-zone {
   cursor: pointer;
   min-height: 200px;

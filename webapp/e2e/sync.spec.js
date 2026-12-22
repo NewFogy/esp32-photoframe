@@ -113,7 +113,7 @@ test.describe("sync mode @mock", () => {
     // Choose the album before the photos
     await selectOption(page, "Add photos to album", "Holiday (Storage)");
 
-    // Hold the first upload at the frame, as a slow Wi-Fi link would
+    // Hold the uploads at the frame, as a slow Wi-Fi link would
     let release;
     const gate = new Promise((resolve) => (release = resolve));
     await page.route("**/api/upload*", async (route) => {
@@ -123,21 +123,31 @@ test.describe("sync mode @mock", () => {
     const defaultBefore = (await mock.state()).albums.Default.images.length;
     await uploadInput(page).setInputFiles([PHOTO, PHOTO_PNG]);
 
-    await expect(banner(page).getByText("Photos are still being prepared or sent.")).toBeVisible();
-    await expect(endButton(page)).toBeDisabled();
+    // They wait to be reviewed, and nothing goes to the frame yet
+    await expect(page.getByText("Ready to add (2)")).toBeVisible();
+    expect((await mock.state()).albums.Holiday.images).toHaveLength(0);
+
+    // Ending the sync asks what to do with them
+    await endButton(page).click();
+    await expect(page.getByText(/ready but not saved/)).toBeVisible();
+    await page.getByRole("button", { name: "Save all and continue" }).click();
+
+    // The frame is busy with them, and the end waits for the uploads
     await expect.poll(async () => (await mock.state()).sync.pageBusy).toBe(true);
+    expect((await mock.state()).albums.Holiday.images).toHaveLength(0);
 
     release();
     await expect(page.getByText("All 2 saved")).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await mock.state()).sync.pageBusy, SLOW).toBe(false);
-    await expect(endButton(page)).toBeEnabled(SLOW);
-    await expect(banner(page).getByText("2 photos added.")).toBeVisible(SLOW);
 
     const state = await mock.state();
     expect(state.albums.Holiday.images).toHaveLength(2);
     expect(state.albums.Default.images).toHaveLength(defaultBefore); // not the one that was on display
     // The album is in storage: the page says the frame will not show them
     await expect(page.getByText(/Holiday is in storage/)).toBeVisible();
+    // The sync ended once the photos were on the frame: the banner says so,
+    // and the End Sync it carried is gone
+    await expect(banner(page).getByText("Ending sync")).toBeVisible(SLOW);
   });
 });
 

@@ -41,6 +41,32 @@ const CTX = (imageProcessor) => ({
 });
 
 describe("preparePhoto", () => {
+  it("applies one photo's own edits: its turn, zoom and pan", async () => {
+    const processor = fakeProcessor();
+    const source = document.createElement("canvas");
+    source.width = 640;
+    source.height = 480;
+    const decode = vi.fn(async () => source);
+    await preparePhoto({ name: "IMG_1.jpg" }, CTX(processor), {
+      decode,
+      now: 1700000000000,
+      transform: { rotation: 90, flipH: false },
+      zoom: 1.5,
+      panX: 10,
+      panY: 20,
+    });
+
+    // The turn is applied before dithering: 90° swaps the picture's sides
+    const [oriented] = processor.processImage.mock.calls[0];
+    expect(oriented.width).toBe(480);
+    expect(oriented.height).toBe(640);
+    expect(processor.processImage.mock.calls[0][1]).toMatchObject({
+      zoom: 1.5,
+      panX: 10,
+      panY: 20,
+    });
+  });
+
   it("decodes at twice the panel, dithers at cover framing and packs the panel format", async () => {
     const processor = fakeProcessor();
     const decode = vi.fn(async () => document.createElement("canvas"));

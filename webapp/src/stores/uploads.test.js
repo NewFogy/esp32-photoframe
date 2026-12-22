@@ -191,3 +191,39 @@ describe("uploads store", () => {
     expect(uploads.items).toEqual([]);
   });
 });
+
+describe("uploads store staging", () => {
+  it("stages photos with the album they were chosen for, and sends nothing yet", async () => {
+    const { uploads, app } = setup();
+    app.selectedAlbum = "Holiday";
+    await uploads.stage([file("a.jpg"), file("b.jpg")]);
+    expect(uploads.staged.map((i) => i.name)).toEqual(["a.jpg", "b.jpg"]);
+    expect(uploads.staged.every((i) => i.album === "Holiday" && i.edits === null)).toBe(true);
+    expect(uploads.items).toHaveLength(0);
+  });
+
+  it("saves them all with each photo's own edits, and empties the list", async () => {
+    const { uploads } = setup();
+    await uploads.stage([file("a.jpg"), file("b.jpg")]);
+    const turn = { rotation: 90, flipH: false };
+    uploads.setStagedEdits(uploads.staged[0].id, { transform: turn, zoom: 2 });
+    uploads.saveAllStaged();
+    await uploads.whenIdle();
+
+    expect(uploads.staged).toHaveLength(0);
+    const calls = pipeline.preparePhoto.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][2]).toMatchObject({ transform: turn, zoom: 2 });
+    expect(calls[1][2].transform).toBeUndefined();
+  });
+
+  it("drops one staged photo, and all of them, without sending", async () => {
+    const { uploads } = setup();
+    await uploads.stage([file("a.jpg"), file("b.jpg")]);
+    uploads.unstage(uploads.staged[0].id);
+    expect(uploads.staged.map((i) => i.name)).toEqual(["b.jpg"]);
+    uploads.clearStaged();
+    expect(uploads.staged).toHaveLength(0);
+    expect(uploads.items).toHaveLength(0);
+  });
+});

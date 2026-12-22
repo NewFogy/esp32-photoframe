@@ -1,10 +1,36 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useSyncStore, useUploadsStore } from "../stores";
 
 // The state is polled by the page around it (MainApp), once the first loads are done
 const sync = useSyncStore();
 const uploads = useUploadsStore();
+
+// Photos staged but not sent yet decide what ending the sync means for them:
+// they are asked for, not left behind by surprise
+const stagedDialog = ref(false);
+
+function requestEnd() {
+  if (uploads.staged.length > 0) {
+    stagedDialog.value = true;
+    return;
+  }
+  sync.endSync();
+}
+
+// The staged photos go to the frame, and the sync ends once they have
+async function saveAllAndContinue() {
+  stagedDialog.value = false;
+  uploads.saveAllStaged();
+  await uploads.whenIdle();
+  sync.endSync();
+}
+
+function cancelAllAndEnd() {
+  uploads.clearStaged();
+  stagedDialog.value = false;
+  sync.endSync();
+}
 
 // Photos of this batch that did not go: ending the sync leaves them behind
 const failed = computed(() => uploads.items.filter((i) => i.state === "failed").length);
@@ -66,7 +92,7 @@ const photos = computed(() =>
         Cannot reach the frame. It may have gone to sleep: press its wake button.
       </div>
       <div class="d-flex align-center flex-wrap mt-3" style="gap: 12px">
-        <v-btn color="primary" :disabled="!sync.canEnd || sync.unreachable" @click="sync.endSync()"
+        <v-btn color="primary" :disabled="!sync.canEnd || sync.unreachable" @click="requestEnd()"
           >End Sync</v-btn
         >
         <span v-if="sync.endError" class="text-error" role="alert">{{ sync.endError }}</span>
@@ -80,4 +106,22 @@ const photos = computed(() =>
       </div>
     </template>
   </v-alert>
+
+  <v-dialog v-model="stagedDialog" max-width="440">
+    <v-card>
+      <v-card-title>
+        {{ uploads.staged.length }}
+        {{ uploads.staged.length === 1 ? "photo is" : "photos are" }} ready but not saved
+      </v-card-title>
+      <v-card-text>
+        Ending the sync now leaves them behind. Save them to the frame first, or cancel them all.
+      </v-card-text>
+      <v-card-actions>
+        <v-btn variant="text" @click="stagedDialog = false">Keep editing</v-btn>
+        <v-spacer />
+        <v-btn variant="outlined" color="error" @click="cancelAllAndEnd">Cancel all photos</v-btn>
+        <v-btn color="primary" @click="saveAllAndContinue">Save all and continue</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>

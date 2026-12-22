@@ -58,6 +58,61 @@ describe("SyncBanner", () => {
     expect(endButton(wrapper).attributes("disabled")).toBeUndefined();
   });
 
+  describe("photos ready but not saved", () => {
+    const END_ROUTES = {
+      "POST /api/sync/end": { status: "ending", refresh_in: 120 },
+      "POST /api/sync/busy": { status: "success" },
+    };
+    // The dialog is teleported to the page, out of the banner's own tree
+    const dialogText = () => document.body.textContent ?? "";
+    const dialogButton = (text) =>
+      [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+
+    async function withStaged(sync = SYNC) {
+      const ctx = await mounted(sync, END_ROUTES);
+      useUploadsStore().staged = [
+        { id: 1, file: new File(["jpeg"], "a.jpg"), name: "a.jpg", album: "Default", edits: null },
+      ];
+      return ctx;
+    }
+
+    it("asks what to do with them, instead of ending the sync", async () => {
+      const { wrapper, fetch } = await withStaged();
+      await endButton(wrapper).trigger("click");
+      expect(dialogText()).toContain("ready but not saved");
+      expect(fetch.to("POST /api/sync/end")).toHaveLength(0);
+      expect(useUploadsStore().staged).toHaveLength(1);
+    });
+
+    it("saves them and ends the sync once they are on the frame", async () => {
+      const { wrapper, fetch } = await withStaged();
+      await endButton(wrapper).trigger("click");
+      dialogButton("Save all and continue").click();
+      await flushPromises();
+      expect(useUploadsStore().staged).toHaveLength(0);
+      expect(fetch.to("POST /api/sync/end")).toHaveLength(1);
+    });
+
+    it("cancels them all and ends the sync", async () => {
+      const { wrapper, fetch } = await withStaged();
+      await endButton(wrapper).trigger("click");
+      dialogButton("Cancel all photos").click();
+      await flushPromises();
+      expect(useUploadsStore().staged).toHaveLength(0);
+      expect(fetch.to("POST /api/sync/end")).toHaveLength(1);
+    });
+
+    it("keeps them when the question is left", async () => {
+      const { wrapper, fetch } = await withStaged();
+      await endButton(wrapper).trigger("click");
+      dialogButton("Keep editing").click();
+      await flushPromises();
+      // Nothing was sent and nothing was lost: the photos wait as they were
+      expect(fetch.to("POST /api/sync/end")).toHaveLength(0);
+      expect(useUploadsStore().staged).toHaveLength(1);
+    });
+  });
+
   it("leaves out the screen note when no address was drawn", async () => {
     const { wrapper } = await mounted({ ...SYNC, address_shown: false });
     expect(wrapper.text()).not.toContain("shows the frame's address");

@@ -16,7 +16,7 @@ export class PhotoError extends Error {}
 
 // A canvas keeps its pixels until the browser collects it, and a phone has a
 // small budget for them: zero it once it is not needed
-function releaseCanvas(canvas) {
+export function releaseCanvas(canvas) {
   if (canvas) {
     canvas.width = 0;
     canvas.height = 0;
@@ -73,10 +73,13 @@ export async function describeRefusal(response) {
 //        params, grayscale, scaleMode, backgroundColor } as the editor builds
 //        them from its stores. scaleMode is "cover" or "fit" (the editor's
 //        "custom" needs a hand-placed picture, which a batch has no one to do).
-// deps.decode and deps.now are for tests.
+// deps.decode and deps.now are for tests. deps.transform, deps.zoom, deps.panX
+// and deps.panY are one photo's own edits (a staged photo opened for editing);
+// without them the photo is prepared as decoded.
 export async function preparePhoto(file, ctx, deps = {}) {
   const decode = deps.decode ?? decodePhoto;
   const now = deps.now ?? Date.now();
+  const { transform, zoom, panX, panY } = deps;
   const { imageProcessor, displayWidth, displayHeight } = ctx;
 
   let source;
@@ -90,7 +93,7 @@ export async function preparePhoto(file, ctx, deps = {}) {
   let result;
   let thumbCanvas;
   try {
-    result = imageProcessor.processImage(orientCanvas(source, IDENTITY), {
+    result = imageProcessor.processImage(orientCanvas(source, transform ?? IDENTITY), {
       displayWidth,
       displayHeight,
       palette: ctx.palette,
@@ -98,6 +101,9 @@ export async function preparePhoto(file, ctx, deps = {}) {
       orientation: ctx.orientation,
       scaleMode: ctx.scaleMode ?? "cover",
       backgroundColor: ctx.backgroundColor ?? "white",
+      zoom,
+      panX,
+      panY,
       usePerceivedOutput: false,
     });
 

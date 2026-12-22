@@ -23,6 +23,16 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  // The turn a staged photo was last edited with, applied when it is opened
+  initialTransform: {
+    type: Object,
+    default: null,
+  },
+  // Its hand-placed picture (custom mode): zoom and pan, as edited
+  initialLayout: {
+    type: Object,
+    default: null,
+  },
 });
 
 const emit = defineEmits(["processed", "error"]);
@@ -74,7 +84,7 @@ let panStartImgX = 0;
 let panStartImgY = 0;
 
 // Rotate / mirror chosen for this picture; reset when a new one is loaded
-const transform = ref({ ...IDENTITY });
+const transform = ref(props.initialTransform ? { ...props.initialTransform } : { ...IDENTITY });
 
 // Source canvas for reprocessing: the decoded picture with `transform` applied
 let decodedCanvas = null;
@@ -364,8 +374,15 @@ async function loadAndProcessImage(file) {
     decodedCanvas.width = img.width;
     decodedCanvas.height = img.height;
     decodedCanvas.getContext("2d").drawImage(img, 0, 0);
-    transform.value = { ...IDENTITY };
-    sourceCanvas = decodedCanvas;
+    transform.value = props.initialTransform ? { ...props.initialTransform } : { ...IDENTITY };
+    if (props.initialLayout) {
+      customZoom.value = props.initialLayout.zoom ?? customZoom.value;
+      customPanX.value = props.initialLayout.panX ?? customPanX.value;
+      customPanY.value = props.initialLayout.panY ?? customPanY.value;
+    }
+    // Through orientCanvas like every later layout: a photo opened with edits
+    // of its own must show them from the first preview
+    sourceCanvas = orientCanvas(decodedCanvas, transform.value);
     sourceAspect.value = [sourceCanvas.width, sourceCanvas.height];
 
     // Default to the configured scale mode and background from the shared
