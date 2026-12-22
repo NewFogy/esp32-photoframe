@@ -135,7 +135,7 @@ test.describe("settings: Auto Rotate", () => {
   test("turning it off saves auto_rotate false @mock", async ({ page, mock }) => {
     await openSettings(page);
     await openSettingsTab(page, "Auto Rotate");
-    await page.getByLabel("Change the picture on a schedule").uncheck();
+    await page.getByLabel("Auto Rotate").uncheck();
     await expect(page.getByRole("combobox", { name: "Rotation Mode" })).toBeDisabled();
     await saveSettings(page);
 

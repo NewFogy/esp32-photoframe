@@ -337,6 +337,24 @@ describe("SettingsPanel Processing tab", () => {
   });
 });
 
+describe("SettingsPanel firmware tab", () => {
+  // The card lives in the panel now (it used to sit below it on the page), so
+  // the page around it cannot see it: here it is pinned where it lives
+  it("shows the firmware card only when its tab is opened", async () => {
+    const fetch = fakeFetch({
+      "GET /api/time": { time: "2026-12-02 09:59:58", timestamp: 1796205598, timezone: "UTC0" },
+    });
+    vi.stubGlobal("fetch", fetch);
+    const wrapper = mountApp(SettingsPanel, { global: { stubs: { OtaUpdate: true } } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(wrapper.find("ota-update-stub").exists()).toBe(false);
+    useSettingsStore().activeSettingsTab = "firmware";
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wrapper.find("ota-update-stub").exists()).toBe(true);
+  });
+});
+
 describe("SettingsPanel schedule", () => {
   async function withSchedule(rules) {
     const ctx = await mounted();
@@ -347,6 +365,13 @@ describe("SettingsPanel schedule", () => {
     await vi.advanceTimersByTimeAsync(0);
     return ctx;
   }
+
+  it("names its master switch after the feature the tab offers", async () => {
+    const { wrapper } = await withSchedule(["0 8 * * *"]);
+    const named = wrapper.findAll(".v-switch").some((s) => s.text().includes("Auto Rotate"));
+    expect(named).toBe(true);
+    expect(wrapper.text()).not.toContain("Change the picture on a schedule");
+  });
 
   it("offers the plain choices first, with the detailed editor folded away", async () => {
     const { wrapper } = await withSchedule(["0 */12 *"]);

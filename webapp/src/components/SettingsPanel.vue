@@ -8,6 +8,7 @@ import RotationSchedule from "./RotationSchedule.vue";
 import SimpleSchedule from "./SimpleSchedule.vue";
 import { simpleFromCron } from "../utils/simpleSchedule";
 import LastCrash from "./LastCrash.vue";
+import OtaUpdate from "./OtaUpdate.vue";
 import PanelSelect from "./PanelSelect.vue";
 import { isValidCron } from "../utils/cron";
 import { TIMEZONES } from "../data/timezones";
@@ -554,6 +555,7 @@ async function performFactoryReset() {
           {{ appStore.isGrayscale ? "Grayscale" : "Palette" }}
         </v-tab>
         <v-tab value="maintenance"> Maintenance </v-tab>
+        <v-tab value="firmware"> Firmware Update </v-tab>
       </v-tabs>
 
       <v-card-text>
@@ -613,6 +615,8 @@ async function performFactoryReset() {
                   item-title="title"
                   item-value="value"
                   label="Display Rotation (deg)"
+                  hint="How the panel is wired, not how the frame is mounted: some boards have the panel upside down (the PhotoPainter does), so pictures are turned to meet it. The right value is already set for your board — change it only if every picture is upside down."
+                  persistent-hint
                   variant="outlined"
                 />
               </v-col>
@@ -816,7 +820,7 @@ async function performFactoryReset() {
           <v-tabs-window-item value="autoRotate">
             <v-switch
               v-model="settingsStore.deviceSettings.autoRotate"
-              label="Change the picture on a schedule"
+              label="Auto Rotate"
               hint="Off: the picture only changes when someone asks (the next-picture button or the page)."
               persistent-hint
               color="primary"
@@ -1217,6 +1221,11 @@ async function performFactoryReset() {
                 </v-btn>
               </v-col>
             </v-row>
+          </v-tabs-window-item>
+
+          <!-- Firmware Update Tab -->
+          <v-tabs-window-item value="firmware">
+            <OtaUpdate class="mt-2" />
           </v-tabs-window-item>
         </v-tabs-window>
       </v-card-text>

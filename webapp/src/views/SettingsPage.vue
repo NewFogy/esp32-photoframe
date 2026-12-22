@@ -5,7 +5,6 @@ import { onMounted, onUnmounted } from "vue";
 import { useAppStore, useSettingsStore } from "../stores";
 import FrameShell from "../components/FrameShell.vue";
 import SettingsPanel from "../components/SettingsPanel.vue";
-import OtaUpdate from "../components/OtaUpdate.vue";
 
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
@@ -61,7 +60,5 @@ onUnmounted(() => {
     </v-alert>
 
     <SettingsPanel />
-
-    <OtaUpdate class="mt-6" />
   </FrameShell>
 </template>

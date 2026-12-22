@@ -188,7 +188,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <v-card style="overflow: visible">
+  <v-card class="ota-update-card" style="overflow: visible">
     <v-card-title class="d-flex align-center">
       <v-icon icon="mdi-cellphone-arrow-down" class="mr-2" />
       Firmware Update (OTA)

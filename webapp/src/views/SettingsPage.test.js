@@ -16,7 +16,6 @@ const INFO = {
 const stubs = {
   AppHeader: true,
   SettingsPanel: true,
-  OtaUpdate: true,
   // Stubbed so that their absence from this page can be seen
   ImageUpload: true,
   AlbumGallery: { template: "<div class='album-gallery' />" },
@@ -54,11 +53,10 @@ afterEach(() => {
 });
 
 describe("SettingsPage", () => {
-  it("has the settings and the firmware card, and a way back to the photos", async () => {
+  it("has the settings and a way back to the photos", async () => {
     frame();
     const wrapper = await mounted();
     expect(wrapper.find("settings-panel-stub").exists()).toBe(true);
-    expect(wrapper.find("ota-update-stub").exists()).toBe(true);
     expect(wrapper.find(".back-to-photos").text()).toContain("Back to photos");
   });
 
