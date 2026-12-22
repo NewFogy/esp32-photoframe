@@ -8,6 +8,11 @@ This guide covers building the firmware from source and advanced configuration o
 - Python 3.7+ (for build tools)
 - npm, vite (note: this excludes use under Wayland)
 - ESP Component Manager (comes with ESP-IDF)
+- `rsvg-convert` from librsvg, to build the start-up screens from their SVG
+  at build time (Ubuntu/Debian: `librsvg2-bin`; Fedora: `librsvg2-tools`;
+  macOS: `brew install librsvg`)
+- libpng development headers, to build and run the host tests (`make test-host`):
+  `libpng-devel` on Fedora, `libpng-dev` on Ubuntu/Debian
 
 ## Building from Source
 
