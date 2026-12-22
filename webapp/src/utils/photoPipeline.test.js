@@ -269,6 +269,19 @@ describe("uploadPrepared", () => {
     expect(form.get("thumbnail").name).toBe("abc.jpg");
   });
 
+  it("sends the original picture with the photo when one is given", async () => {
+    const fetch = fakeFetch({ "POST /api/upload": { status: "success" } });
+    const original = new File(["jpg-bytes"], "IMG_1.jpg", { type: "image/jpeg" });
+    await uploadPrepared(prepared(), "A", fetch, undefined, original);
+    expect(fetch.calls[0].body.get("original").name).toBe("IMG_1.jpg");
+  });
+
+  it("sends no original part when none is given", async () => {
+    const fetch = fakeFetch({ "POST /api/upload": { status: "success" } });
+    await uploadPrepared(prepared(), "A", fetch);
+    expect(fetch.calls[0].body.get("original")).toBe(null);
+  });
+
   it("carries the frame's words when it refuses", async () => {
     const fetch = fakeFetch({ "POST /api/upload": textResponse("Upload too large", 400) });
     await expect(uploadPrepared(prepared(), "A", fetch)).rejects.toThrow(

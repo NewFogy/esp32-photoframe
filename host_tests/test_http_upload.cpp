@@ -143,7 +143,7 @@ class HttpUploadTest : public ::testing::Test
     {
         return http_upload_parse_multipart(BodyRecv, &body, static_cast<int>(body.data.size()),
                                            content_type, dir_.c_str(), "img.tmp", "thumb.tmp",
-                                           &result_, require_png, &err_);
+                                           "orig.tmp", &result_, require_png, &err_);
     }
 
     std::string ImagePath() const
@@ -153,6 +153,10 @@ class HttpUploadTest : public ::testing::Test
     std::string ThumbPath() const
     {
         return dir_ + "/thumb.tmp";
+    }
+    std::string OrigPath() const
+    {
+        return dir_ + "/orig.tmp";
     }
 
     std::string dir_;
@@ -175,6 +179,38 @@ TEST_F(HttpUploadTest, MultipartWritesImageAndThumbnailParts)
     // The CRLF before each boundary is part of the delimiter, not the file
     EXPECT_EQ(ReadFile(ImagePath()), "PNGDATA");
     EXPECT_EQ(ReadFile(ThumbPath()), "JPGDATA");
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_OK);
+}
+
+TEST_F(HttpUploadTest, MultipartWritesOriginalPart)
+{
+    Body body;
+    body.data = Multipart(
+        {{"image", "photo.png", "PNGDATA"}, {"thumbnail", "t.jpg", "JPGDATA"},
+         {"original", "photo.jpg", "ORIGDATA"}});
+    ASSERT_TRUE(Parse(body)) << err_.message;
+    EXPECT_TRUE(result_.has_image);
+    EXPECT_TRUE(result_.has_thumbnail);
+    EXPECT_TRUE(result_.has_original);
+    EXPECT_EQ(result_.original_path, OrigPath());
+    EXPECT_EQ(ReadFile(OrigPath()), "ORIGDATA");
+    EXPECT_EQ(err_.status, HTTP_UPLOAD_OK);
+}
+
+TEST_F(HttpUploadTest, MultipartIgnoresOriginalPartWhenNoNameGiven)
+{
+    // A caller that passes no orig_filename never gets the original: the part
+    // is skipped, and the upload still succeeds with the image and thumbnail
+    Body body;
+    body.data =
+        Multipart({{"image", "photo.png", "PNGDATA"}, {"original", "photo.jpg", "ORIGDATA"}});
+    bool ok = http_upload_parse_multipart(BodyRecv, &body, static_cast<int>(body.data.size()),
+                                          kContentType.c_str(), dir_.c_str(), "img.tmp",
+                                          "thumb.tmp", NULL, &result_, false, &err_);
+    EXPECT_TRUE(ok) << err_.message;
+    EXPECT_TRUE(result_.has_image);
+    EXPECT_FALSE(result_.has_original);
+    EXPECT_FALSE(Exists(OrigPath()));
     EXPECT_EQ(err_.status, HTTP_UPLOAD_OK);
 }
 
@@ -378,7 +414,8 @@ TEST_F(HttpUploadTest, MultipartReportsUnwritableDestination)
     body.data = Multipart({{"image", "a.png", "D"}});
     bool ok = http_upload_parse_multipart(BodyRecv, &body, static_cast<int>(body.data.size()),
                                           kContentType.c_str(), (dir_ + "/missing").c_str(),
-                                          "img.tmp", "thumb.tmp", &result_, false, &err_);
+                                          "img.tmp", "thumb.tmp", "orig.tmp", &result_, false,
+                                          &err_);
     EXPECT_FALSE(ok);
     EXPECT_EQ(err_.status, HTTP_UPLOAD_INTERNAL_ERROR);
     EXPECT_STREQ(err_.message, "Failed to create file");
@@ -387,7 +424,7 @@ TEST_F(HttpUploadTest, MultipartReportsUnwritableDestination)
     body.data = Multipart({{"thumbnail", "a.jpg", "D"}});
     ok = http_upload_parse_multipart(BodyRecv, &body, static_cast<int>(body.data.size()),
                                      kContentType.c_str(), (dir_ + "/missing").c_str(), "img.tmp",
-                                     "thumb.tmp", &result_, false, &err_);
+                                     "thumb.tmp", "orig.tmp", &result_, false, &err_);
     EXPECT_FALSE(ok);
     EXPECT_STREQ(err_.message, "Failed to create file");
 }
@@ -474,8 +511,8 @@ TEST_F(HttpUploadTest, MultipartRefusesBodiesAboveTheLimit)
     for (int len : {UPLOAD_MAX_MULTIPART_SIZE + 1, 1 << 30, -1, -2147483647 - 1}) {
         SCOPED_TRACE(len);
         EXPECT_FALSE(http_upload_parse_multipart(BodyRecv, &body, len, kContentType.c_str(),
-                                                 dir_.c_str(), "img.tmp", "thumb.tmp", &result_,
-                                                 false, &err_));
+                                                 dir_.c_str(), "img.tmp", "thumb.tmp", "orig.tmp",
+                                                 &result_, false, &err_));
         EXPECT_EQ(err_.status, HTTP_UPLOAD_BAD_REQUEST);
         EXPECT_STREQ(err_.message, "Upload too large");
         EXPECT_EQ(body.reads, 0);
@@ -490,7 +527,8 @@ TEST_F(HttpUploadTest, MultipartTakesTheLimitItself)
     Body body;
     body.data = Multipart({{"image", "a.png", "DATA"}});
     http_upload_parse_multipart(BodyRecv, &body, UPLOAD_MAX_MULTIPART_SIZE, kContentType.c_str(),
-                                dir_.c_str(), "img.tmp", "thumb.tmp", &result_, false, &err_);
+                                dir_.c_str(), "img.tmp", "thumb.tmp", "orig.tmp", &result_, false,
+                                &err_);
     EXPECT_STRNE(err_.message, "Upload too large");
 }
 

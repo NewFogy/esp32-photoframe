@@ -10,6 +10,7 @@ import { useSettingsStore } from "./settings.js";
 import { useSyncStore } from "./sync.js";
 import { createUploadQueue, isWorking } from "../utils/uploadQueue.js";
 import {
+  UPLOAD_TIMEOUT_MS,
   decodePhoto,
   preparePhoto,
   releaseCanvas,
@@ -126,7 +127,17 @@ export const useUploadsStore = defineStore("uploads", () => {
         panX: item.edits?.panX,
         panY: item.edits?.panY,
       }),
-    upload: (prepared, item) => uploadPrepared(prepared, item.album),
+    // The original goes with the photo when the frame has an SD card to keep
+    // it on: enough room for the whole picture, and the photo can be edited
+    // from it later. Flash-only frames skip it rather than fill up.
+    upload: (prepared, item) =>
+      uploadPrepared(
+        prepared,
+        item.album,
+        fetch,
+        UPLOAD_TIMEOUT_MS,
+        app.systemInfo.sdcard_inserted ? item.file : null
+      ),
     onChange,
   });
 

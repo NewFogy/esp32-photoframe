@@ -48,20 +48,26 @@ typedef struct {
 typedef struct {
     char image_path[512];
     char thumbnail_path[512];
+    char original_path[512];     // The stored original, when one was sent
     char original_filename[256];  // Original filename from upload
     bool has_image;
     bool has_thumbnail;
+    bool has_original;
 } multipart_result_t;
 
 // Parse a multipart/form-data body of content_len bytes, writing the "image"
-// part to base_dir/image_filename and the "thumbnail" part to
-// base_dir/thumb_filename. content_type is the request's Content-Type, NULL
-// when it had none. With require_png, an image whose name doesn't end in
-// .png or .epdgz is refused. On failure the files written so far are removed
-// only when the body stopped arriving.
+// part to base_dir/image_filename, the "thumbnail" part to
+// base_dir/thumb_filename, and an optional "original" part to
+// base_dir/orig_filename (the picture the image was made from, kept so the
+// photo can be edited later; NULL orig_filename ignores such a part).
+// content_type is the request's Content-Type, NULL when it had none. With
+// require_png, an image whose name doesn't end in .png or .epdgz is refused.
+// On failure the files written so far are removed only when the body stopped
+// arriving.
 bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int content_len,
                                  const char *content_type, const char *base_dir,
                                  const char *image_filename, const char *thumb_filename,
+                                 const char *orig_filename,
                                  multipart_result_t *result, bool require_png,
                                  http_upload_error_t *err);
 

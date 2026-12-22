@@ -374,6 +374,7 @@ static void send_upload_error(httpd_req_t *req, const http_upload_error_t *err)
 // sent here on failure
 static esp_err_t parse_multipart_upload(httpd_req_t *req, const char *base_dir,
                                         const char *image_filename, const char *thumb_filename,
+                                        const char *orig_filename,
                                         multipart_result_t *result, bool require_png)
 {
     char content_type[128] = {0};
@@ -382,7 +383,8 @@ static esp_err_t parse_multipart_upload(httpd_req_t *req, const char *base_dir,
     http_upload_error_t err;
     if (!http_upload_parse_multipart(upload_recv, req, req->content_len,
                                      has_content_type ? content_type : NULL, base_dir,
-                                     image_filename, thumb_filename, result, require_png, &err)) {
+                                     image_filename, thumb_filename, orig_filename, result,
+                                     require_png, &err)) {
         send_upload_error(req, &err);
         return ESP_FAIL;
     }
@@ -654,7 +656,7 @@ static esp_err_t display_image_direct_unlocked(httpd_req_t *req)
         // Multipart upload with an optional pre-rendered thumbnail
         multipart_result_t result;
         esp_err_t err = parse_multipart_upload(req, FS_MOUNT_POINT, ".current_upload.tmp",
-                                               ".current_thumb.tmp", &result, false);
+                                               ".current_thumb.tmp", NULL, &result, false);
         if (err != ESP_OK) {
             return ESP_FAIL;
         }
@@ -755,7 +757,7 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
     // Use shared multipart parser
     multipart_result_t result;
     esp_err_t err = parse_multipart_upload(req, album_path, "temp_full.png", "temp_thumb.jpg",
-                                           &result, true);  // require_png = true
+                                           "temp_orig.jpg", &result, true);  // require_png = true
     if (err != ESP_OK) {
         return ESP_FAIL;
     }
@@ -765,6 +767,8 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
             unlink(result.image_path);
         if (result.has_thumbnail)
             unlink(result.thumbnail_path);
+        if (result.has_original)
+            unlink(result.original_path);
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
                             "Upload incomplete - expected image and thumbnail");
         return ESP_FAIL;
@@ -779,24 +783,31 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
                                      file_ext, sizeof(file_ext))) {
         unlink(result.image_path);
         unlink(result.thumbnail_path);
+        if (result.has_original)
+            unlink(result.original_path);
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid file name");
         return ESP_FAIL;
     }
 
     char dest_filename[256];
     char jpg_filename[256];
+    char orig_filename[256];
     char final_dest_path[512];
     char final_thumb_path[512];
+    char final_orig_path[512];
 
     // Use original filename (will overwrite if exists)
     snprintf(dest_filename, sizeof(dest_filename), "%s%s", filename_base, file_ext);
     snprintf(jpg_filename, sizeof(jpg_filename), "%s.jpg", filename_base);
+    snprintf(orig_filename, sizeof(orig_filename), "%s_orig.jpg", filename_base);
     snprintf(final_dest_path, sizeof(final_dest_path), "%s/%s", album_path, dest_filename);
     snprintf(final_thumb_path, sizeof(final_thumb_path), "%s/%s", album_path, jpg_filename);
+    snprintf(final_orig_path, sizeof(final_orig_path), "%s/%s", album_path, orig_filename);
 
     // Remove old files
     unlink(final_dest_path);
     unlink(final_thumb_path);
+    unlink(final_orig_path);
 
     // Move PNG/EPDGZ to final location
     ESP_LOGI(TAG, "Saving image: %s -> %s", result.image_path, final_dest_path);
@@ -812,6 +823,16 @@ static esp_err_t upload_image_handler(httpd_req_t *req)
     if (rename(result.thumbnail_path, final_thumb_path) != 0) {
         ESP_LOGW(TAG, "Failed to move thumbnail");
         unlink(result.thumbnail_path);
+    }
+
+    // Move the stored original, when one was sent: kept whole so the photo can
+    // be edited from the picture it came from. Optional — a failure here does
+    // not undo the photo that is saved.
+    if (result.has_original) {
+        if (rename(result.original_path, final_orig_path) != 0) {
+            ESP_LOGW(TAG, "Failed to move original");
+            unlink(result.original_path);
+        }
     }
 
     ESP_LOGI(TAG, "Image saved successfully: %s (thumbnail: %s)", dest_filename, jpg_filename);
@@ -966,6 +987,13 @@ static esp_err_t delete_image_handler(httpd_req_t *req)
     char jpg_path[512];
     snprintf(jpg_path, sizeof(jpg_path), "%s/%s", IMAGE_DIRECTORY, jpg_filename);
 
+    // And the stored original, when the photo was uploaded with one
+    char orig_filename[256];
+    image_routes_original_name(filepath_copy, orig_filename, sizeof(orig_filename));
+
+    char orig_path[512];
+    snprintf(orig_path, sizeof(orig_path), "%s/%s", IMAGE_DIRECTORY, orig_filename);
+
     // Delete JSON before file operations
     cJSON_Delete(root);
 
@@ -977,6 +1005,9 @@ static esp_err_t delete_image_handler(httpd_req_t *req)
 
     // Delete thumbnail (ignore errors if it doesn't exist)
     unlink(jpg_path);
+
+    // Delete the stored original (ignore errors if there was none)
+    unlink(orig_path);
 
     ESP_LOGI(TAG, "Image deleted successfully: %s", filepath_copy);
 

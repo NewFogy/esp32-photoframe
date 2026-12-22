@@ -147,6 +147,31 @@ TEST_F(ImageRoutesTest, ThumbnailNameReplacesImageExtensions)
     EXPECT_STREQ(tiny, "Album/l");
 }
 
+TEST_F(ImageRoutesTest, OriginalNameReplacesAnyExtensionWithOrigJpg)
+{
+    struct Case {
+        const char *image;
+        const char *orig;
+    } cases[] = {
+        {"Album/a.png", "Album/a_orig.jpg"},
+        {"Album/a.BMP", "Album/a_orig.jpg"},
+        {"Album/a.epdgz", "Album/a_orig.jpg"},
+        {"Album/a.b.png", "Album/a.b_orig.jpg"},
+        // The stored original is named the same whatever the photo's own type
+        {"Album/a.jpg", "Album/a_orig.jpg"},
+        {"Album/a.gif", "Album/a_orig.jpg"},
+        {"Album/noext", "Album/noext_orig.jpg"},
+    };
+    for (const Case &c : cases) {
+        char out[256];
+        image_routes_original_name(c.image, out, sizeof(out));
+        EXPECT_STREQ(out, c.orig) << c.image;
+    }
+    char tiny[8];
+    image_routes_original_name("Album/long.png", tiny, sizeof(tiny));
+    EXPECT_STREQ(tiny, "Album/l");
+}
+
 TEST_F(ImageRoutesTest, RequestFilepathMustBeASafeString)
 {
     struct Case {

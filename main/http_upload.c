@@ -64,6 +64,7 @@ static bool upload_out_of_time(int64_t started_us)
 bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int content_len,
                                  const char *content_type, const char *base_dir,
                                  const char *image_filename, const char *thumb_filename,
+                                 const char *orig_filename,
                                  multipart_result_t *result, bool require_png,
                                  http_upload_error_t *err)
 {
@@ -71,6 +72,8 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
     err->message[0] = '\0';
     result->has_image = false;
     result->has_thumbnail = false;
+    result->has_original = false;
+    result->original_path[0] = '\0';
 
     // A body this large would fill the storage (which also holds the picture
     // on the panel); a negative length is one too big for an int
@@ -206,8 +209,8 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                             }
                             result->has_image = true;
                         } else if (strcmp(current_field, "thumbnail") == 0) {
-                            snprintf(result->thumbnail_path, sizeof(result->thumbnail_path),
-                                     "%s/%s", base_dir, thumb_filename);
+                            snprintf(result->thumbnail_path, sizeof(result->thumbnail_path), "%s/%s",
+                                     base_dir, thumb_filename);
                             fp = fopen(result->thumbnail_path, "wb");
                             if (!fp) {
                                 return abandon_multipart(fp, buf, result, err,
@@ -215,6 +218,19 @@ bool http_upload_parse_multipart(http_upload_recv_fn recv, void *ctx, int conten
                                                          "Failed to create file");
                             }
                             result->has_thumbnail = true;
+                        } else if (strcmp(current_field, "original") == 0 && orig_filename) {
+                            // The picture the image was made from, kept whole so the
+                            // photo can be edited later; a caller that passed no
+                            // orig_filename never gets here, and the part is skipped
+                            snprintf(result->original_path, sizeof(result->original_path), "%s/%s",
+                                     base_dir, orig_filename);
+                            fp = fopen(result->original_path, "wb");
+                            if (!fp) {
+                                return abandon_multipart(fp, buf, result, err,
+                                                         HTTP_UPLOAD_INTERNAL_ERROR,
+                                                         "Failed to create file");
+                            }
+                            result->has_original = true;
                         }
                     }
                 }

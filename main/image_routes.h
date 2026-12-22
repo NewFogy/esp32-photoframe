@@ -26,6 +26,12 @@ FILE *image_routes_open(const char *image_dir, const char *relpath, const char *
 // .epdgz extension replaced by .jpg; any other name is returned unchanged
 void image_routes_thumbnail_name(const char *relpath, char *out, size_t out_size);
 
+// The stored original of an album image that was uploaded with one: its name
+// with any extension replaced by "_orig.jpg" ("album/photo.epdgz" ->
+// "album/photo_orig.jpg"). The original is kept so the photo can be edited
+// from the picture it came from, not the dithered one.
+void image_routes_original_name(const char *relpath, char *out, size_t out_size);
+
 typedef enum {
     IMAGE_LISTING_OK,
     IMAGE_LISTING_NO_DIRECTORY,

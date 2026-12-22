@@ -98,6 +98,17 @@ void image_routes_thumbnail_name(const char *relpath, char *jpg_filename, size_t
     }
 }
 
+void image_routes_original_name(const char *relpath, char *out, size_t size)
+{
+    strncpy(out, relpath, size - 1);
+    out[size - 1] = '\0';
+    char *ext = strrchr(out, '.');
+    if (ext) {
+        *ext = '\0';
+    }
+    strncat(out, "_orig.jpg", size - strlen(out) - 1);
+}
+
 cJSON *image_routes_album_listing(const char *album_path, const char *decoded_album_name,
                                   bool ignore_case, image_listing_status_t *status)
 {

@@ -153,11 +153,17 @@ export async function uploadPrepared(
   prepared,
   album,
   fetchFn = fetch,
-  timeoutMs = UPLOAD_TIMEOUT_MS
+  timeoutMs = UPLOAD_TIMEOUT_MS,
+  originalFile = null
 ) {
   const form = new FormData();
   form.append("image", prepared.rawBlob, prepared.rawFilename);
   form.append("thumbnail", prepared.thumbnailBlob, prepared.thumbFilename);
+  // The picture this one was made from, so the frame can keep it and the photo
+  // can be edited from the original later. Only sent when the caller has one.
+  if (originalFile) {
+    form.append("original", originalFile, originalFile.name || "original.jpg");
+  }
 
   let response;
   try {

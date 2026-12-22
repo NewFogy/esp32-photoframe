@@ -5,9 +5,18 @@ import { useAppStore, useSettingsStore, useSyncStore } from "./index.js";
 import { useUploadsStore } from "./uploads.js";
 import { fakeFetch } from "../test/fakeFetch.js";
 
-vi.mock("../utils/photoPipeline.js", () => ({
+vi.mock("../utils/photoPipeline.js", async (importOriginal) => ({
+  // The real constants and helpers the store imports (UPLOAD_TIMEOUT_MS and
+  // the rest), with the two steps that do the work mocked below
+  ...(await importOriginal()),
   preparePhoto: vi.fn(async (file) => ({ for: file.name })),
   uploadPrepared: vi.fn(async () => {}),
+  // makeThumbUrl decodes a picture for the staged list's preview; these store
+  // tests run no browser decoder, so it reports no picture and the list still
+  // works (the real one would wait on an image jsdom never loads)
+  decodePhoto: vi.fn(async () => {
+    throw new Error("decoding is not part of these tests");
+  }),
 }));
 vi.mock("@aitjcize/epaper-image-convert", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -189,6 +198,23 @@ describe("uploads store", () => {
     await uploads.whenIdle();
     uploads.clearFinished();
     expect(uploads.items).toEqual([]);
+  });
+
+  it("sends the original with the photo when the frame has an SD card", async () => {
+    const { uploads } = setup();
+    const f = file("a.jpg");
+    uploads.enqueue([f]);
+    await uploads.whenIdle();
+    // uploadPrepared(prepared, album, fetch, timeoutMs, originalFile)
+    expect(pipeline.uploadPrepared.mock.calls[0][4]).toBe(f);
+  });
+
+  it("sends no original when the frame has no SD card", async () => {
+    const { uploads, app } = setup();
+    app.systemInfo.sdcard_inserted = false;
+    uploads.enqueue([file("a.jpg")]);
+    await uploads.whenIdle();
+    expect(pipeline.uploadPrepared.mock.calls[0][4]).toBe(null);
   });
 });
 
