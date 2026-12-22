@@ -634,3 +634,10 @@ firmware_test(
   image_routes_test
   SOURCES test_image_routes.cpp ../main/image_routes.c ../main/http_upload.c ../main/album_name.c
 )
+
+# The 180-degree turn the start-up screens get when the board's rotation asks
+# for it: raw 4bpp buffers, in place
+firmware_test(
+  panel_rotation_test
+  SOURCES test_panel_rotation.cpp ../main/panel_rotation.c
+)

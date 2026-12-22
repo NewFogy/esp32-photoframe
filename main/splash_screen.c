@@ -5,11 +5,13 @@
 #include <zlib.h>
 
 #include "board_hal.h"
+#include "config_manager.h"
 #include "display_manager.h"
 #include "display_type.h"
 #include "epaper.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "panel_rotation.h"
 #include "qrcode.h"
 #include "splash_data/splash_meta.h"
 #include "utils.h"
@@ -176,6 +178,28 @@ static esp_err_t decompress_gzip(const uint8_t *compressed, size_t compressed_si
     return ESP_OK;
 }
 
+// The embedded screens are made for the panel in its logical order, and their
+// QR codes are drawn into the same order. The board's rotation setting (180 on
+// the PhotoPainter, where the panel faces the other way) is applied to photos
+// as they are painted, but these screens go to the panel raw, so the whole
+// buffer is turned around here when the setting asks for it.
+static void splash_apply_panel_rotation(uint8_t *epd_buffer)
+{
+    int rotation = config_manager_get_display_rotation_deg() % 360;
+    if (rotation < 0) {
+        rotation += 360;
+    }
+    if (rotation != 180) {
+        return;
+    }
+    if (BOARD_HAL_DISPLAY_WIDTH % 2 != 0 || BOARD_HAL_DISPLAY_HEIGHT % 2 != 0) {
+        ESP_LOGW(TAG, "The panel is %dx%d; the 180-degree rotation is skipped",
+                 BOARD_HAL_DISPLAY_WIDTH, BOARD_HAL_DISPLAY_HEIGHT);
+        return;
+    }
+    panel_rotation_rotate180(epd_buffer, BOARD_HAL_DISPLAY_WIDTH, BOARD_HAL_DISPLAY_HEIGHT);
+}
+
 // Puts a start-up screen on the panel. It waits, under the display lock, until
 // the panel may be refreshed (a frame that was powered off and on again, or a
 // setup that finished quickly, must keep the 3 minute gap too), records the
@@ -194,6 +218,7 @@ static esp_err_t splash_present(uint8_t *epd_buffer)
     }
     display_manager_wait_for_refresh_window_locked();
     display_manager_note_refresh_locked();
+    splash_apply_panel_rotation(epd_buffer);
     epaper_display(epd_buffer);
     display_manager_note_refresh_locked();
     display_manager_unlock();
@@ -386,6 +411,7 @@ esp_err_t splash_screen_display_sync(const char *url)
     }
 
     // The caller holds the display lock and records the refresh
+    splash_apply_panel_rotation(epd_buffer);
     epaper_display(epd_buffer);
     heap_caps_free(epd_buffer);
     return ESP_OK;
@@ -409,6 +435,7 @@ esp_err_t splash_screen_display_wifi_rejected(void)
                         wifi_rejected_epdgz_end - wifi_rejected_epdgz_start, epd_buffer, buf_size);
     if (ret == ESP_OK) {
         ESP_LOGI(TAG, "Showing the Wi-Fi password rejected screen");
+        splash_apply_panel_rotation(epd_buffer);
         epaper_display(epd_buffer);
     } else {
         ESP_LOGE(TAG, "Failed to decompress wifi_rejected EPDGZ");

@@ -26,6 +26,7 @@ set(SOURCES
     "panel_guard.c"
     "panel_hint.c"
     "panel_hint_format.c"
+    "panel_rotation.c"
     "panel_store.c"
     "periodic_tasks.c"
     "png_decoder.c"
