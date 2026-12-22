@@ -27,7 +27,7 @@ This is a fork of [aitjcize/esp32-photoframe](https://github.com/aitjcize/esp32-
 - Keep the original engine intact, and keep this fork small and easy to follow: changes are made for the sake of the *add photos from a phone and forget about it* flow, not to widen the feature list.
 - Stay open about what is the original's and what is new: the history keeps the original commits as they were, and the fork's changes are separate commits on top.
 - Follow upstream when it is practical to. There is no promise to merge every upstream change, and no wish to compete with the original project. If you need other boards, the image server, Home Assistant or an actively maintained mainline, use [the original](https://github.com/aitjcize/esp32-photoframe). Pieces that are useful beyond this fork's goals, such as the panel refresh guard or the upload hardening, may be offered back to it.
-- Be honest about status: this fork has not yet been tested on real hardware. The first tests on a Waveshare PhotoPainter are still to come, and what has been checked so far is the logic, in tests and simulations.
+- Be honest about status: the first hardware tests were run on a Waveshare PhotoPainter on 2026-12-22. The core flow works on the real device — flashing, Wi-Fi setup, the web interface, photo uploads, the full sync cycle (wake, add photos, End Sync, restore, sleep), the 3-minute panel guard, KEY rotation, and schedule setup. Testing also surfaced issues that are being fixed, most notably that the frame's setup and start-up screens appear upside down (the splash path ignores the panel's 180° rotation; stored photos are correct), plus some web-UI rough edges. Other boards remain untested.
 
 Issues and pull requests are welcome on this repository.
 
