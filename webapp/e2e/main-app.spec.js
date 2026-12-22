@@ -28,8 +28,12 @@ test.describe("main app", () => {
     await page.locator("footer").getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole("tab", { name: "General" })).toBeVisible();
+    // The firmware card is a tab of its own now: not on screen until its tab
+    // is opened
+    await expect(page.getByText("Firmware Update (OTA)")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Firmware Update" }).click();
     await expect(page.getByText("Firmware Update (OTA)")).toBeVisible();
-    // The OTA card replaces its placeholder with the running version
+    // The card replaces its placeholder with the running version
     await expect(page.getByText("Loading...", { exact: true })).toHaveCount(0);
     await expect(uploadCard(page)).toHaveCount(0);
 
