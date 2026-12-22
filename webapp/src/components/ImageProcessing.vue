@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import ToneCurve from "./ToneCurve.vue";
 import { IDENTITY, rotated, mirrored, orientCanvas } from "../utils/orientation";
 import { useAppStore, useSettingsStore } from "../stores";
@@ -79,6 +79,8 @@ const transform = ref({ ...IDENTITY });
 // Source canvas for reprocessing: the decoded picture with `transform` applied
 let decodedCanvas = null;
 let sourceCanvas = null;
+// Its shape, reactively, for the frame-orientation label and hint below
+const sourceAspect = ref(null);
 let imageProcessor = null;
 let isReady = ref(false);
 
@@ -163,6 +165,32 @@ function getFrameDimensions() {
 
   return { frameWidth, frameHeight };
 }
+
+// The frame's shape as the preview lays it out: what the label says
+const frameShape = computed(() => {
+  const { frameWidth, frameHeight } = getFrameDimensions();
+  return {
+    label: frameHeight > frameWidth ? "Portrait" : "Landscape",
+    width: frameWidth,
+    height: frameHeight,
+  };
+});
+
+// A photo whose shape fights the frame's is worth saying, with the turn that
+// fixes it. Near-square photos fit either way and stay quiet.
+const orientationHint = computed(() => {
+  if (!sourceAspect.value || !isReady.value) return null;
+  const [srcW, srcH] = sourceAspect.value;
+  if (Math.max(srcW, srcH) <= Math.min(srcW, srcH) * 1.05) return null;
+  const { frameWidth, frameHeight } = getFrameDimensions();
+  const framePortrait = frameHeight > frameWidth;
+  const srcPortrait = srcH > srcW;
+  if (framePortrait === srcPortrait) return null;
+  return {
+    frame: framePortrait ? "portrait" : "landscape",
+    photo: srcPortrait ? "portrait" : "landscape",
+  };
+});
 
 // Initialize custom mode pan/zoom to match cover position
 function initCustomMode() {
@@ -319,6 +347,7 @@ async function mirror() {
 async function applyTransform(relayoutCustom) {
   if (!decodedCanvas) return;
   sourceCanvas = orientCanvas(decodedCanvas, transform.value);
+  sourceAspect.value = [sourceCanvas.width, sourceCanvas.height];
   if (scaleMode.value === "custom") relayoutCustom();
   if (isReady.value) await updatePreview();
 }
@@ -337,6 +366,7 @@ async function loadAndProcessImage(file) {
     decodedCanvas.getContext("2d").drawImage(img, 0, 0);
     transform.value = { ...IDENTITY };
     sourceCanvas = decodedCanvas;
+    sourceAspect.value = [sourceCanvas.width, sourceCanvas.height];
 
     // Default to the configured scale mode and background from the shared
     // processing params (the device settings, or the page-local params on
@@ -682,6 +712,23 @@ onUnmounted(() => {
           </v-btn-toggle>
         </div>
 
+        <!-- A photo shaped against the frame: say it, and offer the turn -->
+        <v-alert
+          v-if="orientationHint"
+          type="info"
+          variant="tonal"
+          density="compact"
+          class="mb-3 orientation-hint"
+        >
+          This photo is {{ orientationHint.photo }}, but your frame is in
+          {{ orientationHint.frame }}.
+          <template #append>
+            <v-btn size="small" start-icon="mdi-rotate-right" @click="rotate(1)">
+              Rotate photo
+            </v-btn>
+          </template>
+        </v-alert>
+
         <div class="d-flex flex-wrap gap-4 justify-center align-end">
           <!-- Comparison / Custom Container -->
           <div
@@ -721,6 +768,9 @@ onUnmounted(() => {
               <span v-else class="text-caption text-medium-emphasis">
                 Drag to pan, scroll or pinch to zoom
               </span>
+            </div>
+            <div class="text-caption text-medium-emphasis mt-2 frame-orientation-label">
+              Frame: {{ frameShape.label }} · {{ frameShape.width }} × {{ frameShape.height }}
             </div>
           </div>
 
@@ -773,6 +823,9 @@ onUnmounted(() => {
   background: #f5f5f5;
   border-radius: 8px;
   overflow: hidden;
+  /* The frame's own shape, drawn around the preview it is laid out for */
+  outline: 2px dashed rgba(0, 0, 0, 0.3);
+  outline-offset: 3px;
 }
 
 .preview-canvas {

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { VApp } from "vuetify/components";
 import AppHeader from "./AppHeader.vue";
-import { useAppStore, useSettingsStore } from "../stores";
+import { useAppStore, useSettingsStore, useSyncStore } from "../stores";
 import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
 
@@ -40,6 +40,42 @@ describe("AppHeader", () => {
     const { wrapper } = mounted({ connected: true, level: 60, charging: true });
     await flushPromises();
     expect(wrapper.find(".v-chip").text()).toMatch(/60%\s*Charging/);
+  });
+
+  describe("the refresh countdown", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function withWait(wait) {
+      const { wrapper } = mounted();
+      useAppStore().systemInfo.refresh_wait_sec = wait;
+      return wrapper;
+    }
+
+    it("counts the panel's wait down once the frame reports it", async () => {
+      const wrapper = withWait(125);
+      await flushPromises();
+      expect(wrapper.find(".refresh-chip").text()).toContain("2:05");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(wrapper.find(".refresh-chip").text()).toContain("2:00");
+    });
+
+    it("is not shown when the panel may change at once", async () => {
+      const wrapper = withWait(0);
+      await flushPromises();
+      expect(wrapper.find(".refresh-chip").exists()).toBe(false);
+    });
+
+    it("steps aside while the sync banner counts the same wait", async () => {
+      const wrapper = withWait(125);
+      useSyncStore().state = { ending: true };
+      await flushPromises();
+      expect(wrapper.find(".refresh-chip").exists()).toBe(false);
+    });
   });
 
   it.each([

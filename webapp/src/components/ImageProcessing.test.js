@@ -24,10 +24,14 @@ vi.mock("@aitjcize/epaper-image-convert", async (importOriginal) => {
 const lib = await import("@aitjcize/epaper-image-convert");
 
 let decodes = true;
+// The shape the next decode will have: most photos are landscape, and the
+// frame-orientation tests below set it to portrait or near-square
+let imgWidth = 640;
+let imgHeight = 480;
 class FakeImage {
   set src(_url) {
-    this.width = 640;
-    this.height = 480;
+    this.width = imgWidth;
+    this.height = imgHeight;
     queueMicrotask(() => (decodes ? this.onload() : this.onerror(new Error("bad image"))));
   }
 }
@@ -76,6 +80,8 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.clearAllMocks();
   decodes = true;
+  imgWidth = 640;
+  imgHeight = 480;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -125,6 +131,43 @@ describe("ImageProcessing preview", () => {
     const wrapper = await withPhoto();
     expect(wrapper.emitted("error")).toHaveLength(1);
     expect(lib.processImage).not.toHaveBeenCalled();
+  });
+});
+
+describe("ImageProcessing frame orientation", () => {
+  it("labels the frame the preview is laid out for", async () => {
+    const portrait = await withPhoto({}, { orientation: "portrait" });
+    expect(portrait.find(".frame-orientation-label").text()).toContain(
+      "Frame: Portrait · 480 × 800"
+    );
+    const landscape = await withPhoto({}, { orientation: "landscape" });
+    expect(landscape.find(".frame-orientation-label").text()).toContain(
+      "Frame: Landscape · 800 × 480"
+    );
+  });
+
+  it("says when a photo's shape fights the frame, and turns it on one tap", async () => {
+    // A landscape photo on a portrait frame
+    const wrapper = await withPhoto({}, { orientation: "portrait" });
+    const hint = wrapper.find(".orientation-hint");
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("This photo is landscape, but your frame is in portrait");
+
+    await hint.find("button").trigger("click");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(wrapper.find(".orientation-hint").exists()).toBe(false);
+  });
+
+  it("stays quiet when the shapes agree", async () => {
+    const wrapper = await withPhoto({}, { orientation: "landscape" });
+    expect(wrapper.find(".orientation-hint").exists()).toBe(false);
+  });
+
+  it("stays quiet for a near-square photo", async () => {
+    imgWidth = 500;
+    imgHeight = 480;
+    const wrapper = await withPhoto({}, { orientation: "portrait" });
+    expect(wrapper.find(".orientation-hint").exists()).toBe(false);
   });
 });
 

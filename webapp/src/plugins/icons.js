@@ -51,6 +51,7 @@ import {
   mdiSd,
   mdiSleep,
   mdiSync,
+  mdiTimerSand,
   mdiUpload,
   mdiWeb,
 } from "@mdi/js";
@@ -100,6 +101,7 @@ export const icons = {
   "mdi-sd": mdiSd,
   "mdi-sleep": mdiSleep,
   "mdi-sync": mdiSync,
+  "mdi-timer-sand": mdiTimerSand,
   "mdi-upload": mdiUpload,
   "mdi-web": mdiWeb,
 };

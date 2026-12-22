@@ -1,9 +1,39 @@
 <script setup>
-import { ref, computed, watch } from "vue";
-import { useAppStore, useSettingsStore } from "../stores";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { useAppStore, useSettingsStore, useSyncStore } from "../stores";
 
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
+const syncStore = useSyncStore();
+
+// The panel guard's remaining wait, counted down from what the frame last
+// reported; a fresh system-info value re-anchors it. The sync banner counts
+// the same wait while a sync is ending, so the chip steps aside then.
+const guardWait = ref(0);
+let guardInterval = null;
+watch(
+  () => appStore.systemInfo.refresh_wait_sec,
+  (sec) => {
+    guardWait.value = Math.max(0, Number(sec) || 0);
+  },
+  { immediate: true }
+);
+onMounted(() => {
+  guardInterval = setInterval(() => {
+    if (guardWait.value > 0) guardWait.value -= 1;
+  }, 1000);
+});
+onUnmounted(() => {
+  clearInterval(guardInterval);
+  guardInterval = null;
+});
+
+const guardCountdown = computed(() => {
+  if (guardWait.value <= 0) return "";
+  const minutes = Math.floor(guardWait.value / 60);
+  return `${minutes}:${String(guardWait.value % 60).padStart(2, "0")}`;
+});
+const showGuardCountdown = computed(() => guardCountdown.value !== "" && !syncStore.ending);
 const sleepDialog = ref(false);
 const rotating = ref(false);
 
@@ -79,6 +109,18 @@ function getBatteryColor(level) {
       <v-chip v-else variant="flat" color="grey-darken-1" class="mr-2 text-white">
         <v-icon icon="mdi-power-plug-off" start />
         No Battery
+      </v-chip>
+
+      <!-- The panel guard: when the picture may change next -->
+      <v-chip
+        v-if="showGuardCountdown"
+        variant="tonal"
+        color="warning"
+        class="mr-2 refresh-chip"
+        title="The panel keeps its picture for at least 3 minutes after each change"
+      >
+        <v-icon icon="mdi-timer-sand" start />
+        Screen changes in {{ guardCountdown }}
       </v-chip>
     </template>
   </v-app-bar>
