@@ -8,7 +8,11 @@ import { ref, computed, watch } from "vue";
 import { useAppStore, useSettingsStore } from "../stores";
 import ImageProcessing from "./ImageProcessing.vue";
 import { buildUploadContext } from "../utils/uploadContext.js";
-import { preparePhoto, uploadPrepared, UPLOAD_TIMEOUT_MS } from "../utils/photoPipeline.js";
+import {
+  fetchStoredOriginal,
+  photoBaseName,
+  reprocessStoredPhoto,
+} from "../utils/reprocess.js";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -33,15 +37,10 @@ const imageProcessingRef = ref(null);
 
 // The stored name without its extension: "photo.epdgz" -> "photo", so the edit
 // re-uploads as photo.epdgz / photo.jpg / photo_orig.jpg and replaces the photo
-const base = computed(() => (props.image?.filename ?? "").replace(/\.[^.]*$/, ""));
+const base = computed(() => photoBaseName(props.image?.filename ?? ""));
 
 async function fetchOriginal() {
-  const { album } = props.image;
-  const name = `${base.value}_orig.jpg`;
-  const response = await fetch(`/api/image?filepath=${encodeURIComponent(`${album}/${name}`)}`);
-  if (!response.ok) return null;
-  const blob = await response.blob();
-  return new File([blob], name, { type: "image/jpeg" });
+  return fetchStoredOriginal(props.image.album, base.value);
 }
 
 // Opening (or the photo changing) loads the original to edit from; closing
@@ -74,16 +73,22 @@ async function save() {
   try {
     const edits = imageProcessingRef.value?.getUploadParams() ?? {};
     const context = await buildUploadContext(appStore, settingsStore);
-    const prepared = await preparePhoto(originalFile.value, context, {
-      transform: edits.transform,
-      zoom: edits.zoom,
-      panX: edits.panX,
-      panY: edits.panY,
+    const saved = await reprocessStoredPhoto({
+      album: props.image.album,
       baseName: base.value,
+      context,
+      edits: {
+        transform: edits.transform,
+        zoom: edits.zoom,
+        panX: edits.panX,
+        panY: edits.panY,
+      },
+      original: originalFile.value,
     });
-    // The original goes back with it: the frame removes the old one when it
-    // saves, so leaving it out would lose the ability to edit again
-    await uploadPrepared(prepared, props.image.album, fetch, UPLOAD_TIMEOUT_MS, originalFile.value);
+    if (!saved) {
+      error.value = "This photo has no stored original to edit from.";
+      return;
+    }
     emit("saved");
     open.value = false;
   } catch (saveError) {

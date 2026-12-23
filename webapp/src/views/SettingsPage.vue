@@ -21,11 +21,15 @@ onMounted(async () => {
 
   await Promise.all([
     appStore.loadBatteryStatus(),
+    appStore.loadAlbums(),
     settingsStore.loadSettings(),
     settingsStore.loadDeviceSettings(),
     settingsStore.loadPalette(),
   ]);
   if (unmounted) return;
+  // Changing the layout warns about the selected album's photos, so the page
+  // needs to know which album that is and what is in it
+  appStore.loadImages(appStore.selectedAlbum);
 
   batteryInterval = setInterval(() => appStore.loadBatteryStatus(), 30000);
 

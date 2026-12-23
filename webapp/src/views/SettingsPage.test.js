@@ -67,7 +67,7 @@ describe("SettingsPage", () => {
     expect(wrapper.find(".album-gallery").exists()).toBe(false);
   });
 
-  it("loads what the settings need, and does not watch for a sync", async () => {
+  it("loads what the settings need, and the album the layout warning asks about", async () => {
     const fetch = frame();
     await mounted();
     const paths = fetch.calls.map((c) => `${c.method} ${c.path}`);
@@ -77,10 +77,11 @@ describe("SettingsPage", () => {
         "GET /api/config",
         "GET /api/settings/processing",
         "GET /api/settings/palette",
+        // Changing the layout warns about the selected album's photos
+        "GET /api/albums",
       ])
     );
     expect(paths).not.toContain("GET /api/sync");
-    expect(paths).not.toContain("GET /api/albums");
   });
 
   it("asks again for the settings that did not load, until they do", async () => {

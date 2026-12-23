@@ -125,12 +125,24 @@ test.describe("settings: General", () => {
     expect((await mock.state()).config.ip_mode).toBe("dhcp");
   });
 
-  test("orientation and rotation are saved together @mock", async ({ page, mock }) => {
+  // The settings page loads the selected album's photos: the layout-change
+  // warning needs to know whether the album has any
+  async function openSettingsWithPhotos(page) {
+    const photos = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/images");
     await openSettings(page);
+    await photos;
+  }
+
+  test("orientation and rotation are saved together @mock", async ({ page, mock }) => {
+    await openSettingsWithPhotos(page);
     await selectOption(page, "Display Orientation", "Portrait (480×800)");
     await selectOption(page, "Display Rotation (deg)", "0°");
     const patch = nextConfigPatch(page);
-    await saveSettings(page);
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    // The album's photos were dithered for the old layout: the page asks first
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Change layout only" }).click();
 
     expect(await patch).toEqual({
       display_orientation: "portrait",
@@ -138,6 +150,37 @@ test.describe("settings: General", () => {
     });
     const { config } = await mock.state();
     expect([config.display_orientation, config.display_rotation_deg]).toEqual(["portrait", 0]);
+  });
+
+  test("re-photos re-dithers the album from the originals it keeps @mock", async ({
+    page,
+    mock,
+  }) => {
+    await openSettingsWithPhotos(page);
+    await selectOption(page, "Display Orientation", "Portrait (480×800)");
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Change layout & re-photos" }).click();
+
+    // The mock frame keeps no originals beside its photos: each is skipped,
+    // and the summary says so
+    await expect(
+      page.getByText(/Skipped 2 photos without a stored original/)
+    ).toBeVisible();
+    expect((await mock.state()).config.display_orientation).toBe("portrait");
+  });
+
+  test("cancelling the layout change saves nothing @mock", async ({ page, mock }) => {
+    await openSettingsWithPhotos(page);
+    await selectOption(page, "Display Orientation", "Portrait (480×800)");
+    await page.getByRole("button", { name: "Save Settings" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    expect(await mock.requests({ method: "PATCH", path: "/api/config" })).toEqual([]);
+    expect((await mock.state()).config.display_orientation).toBe("landscape");
   });
 });
 

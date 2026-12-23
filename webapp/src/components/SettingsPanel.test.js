@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPanel from "./SettingsPanel.vue";
-import { useSettingsStore } from "../stores";
+import { useAppStore, useSettingsStore } from "../stores";
 import { fakeFetch, jsonResponse, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
 import { wideEdit } from "../utils/uiPrefs";
+
+// Re-dithering a photo is the frame's side of the trip: here the prepare and
+// the upload only need to happen, and to be seen
+vi.mock("../utils/photoPipeline.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  preparePhoto: vi.fn(),
+  uploadPrepared: vi.fn(),
+}));
+const pipeline = await import("../utils/photoPipeline.js");
 
 async function mounted(routes = {}) {
   const fetch = fakeFetch({
@@ -183,6 +192,169 @@ describe("SettingsPanel save", () => {
     expect(setup[flag]).toBe(true);
     expect(setup.saveMessage).toBe(result.message);
     expect(setup.showFactoryResetDialog).toBe(false);
+  });
+});
+
+describe("SettingsPanel layout change", () => {
+  // The album's photos were dithered for the layout the frame has. A save
+  // that changes it leaves them stale: the page asks first, and can re-dither
+  // the album from the originals the frame keeps beside each photo.
+  const PHOTOS = [{ filename: "sunset.epdgz" }, { filename: "beach.png" }];
+
+  async function mountedWithLayout() {
+    const ctx = await mounted({
+      "PATCH /api/config": { status: "success" },
+      "GET /api/system-info": { sdcard_inserted: true },
+      "GET /api/images": [],
+      "GET /api/image": (req) =>
+        req.query.filepath.endsWith("beach_orig.jpg")
+          ? textResponse("Image not found", 404)
+          : textResponse("jpg-bytes", 200, "image/jpeg"),
+    });
+    const settings = useSettingsStore();
+    settings.deviceSettingsLoaded = true;
+    settings.processingLoaded = true;
+    settings.appliedOrientation = "landscape";
+    settings.deviceSettings.displayOrientation = "portrait";
+    const app = useAppStore();
+    app.systemInfo = { ...app.systemInfo, sdcard_inserted: true };
+    app.selectedAlbum = "Trip";
+    app.images = PHOTOS;
+    await vi.advanceTimersByTimeAsync(0);
+    return { ...ctx, settings, app };
+  }
+
+  // The store's save, applying the orientation the way the real one does
+  function stubSave(settings) {
+    vi.spyOn(settings, "saveSettings").mockResolvedValue(true);
+    vi.spyOn(settings, "saveDeviceSettings").mockImplementation(async () => {
+      settings.appliedOrientation = settings.deviceSettings.displayOrientation;
+      return { success: true, message: "Settings saved successfully" };
+    });
+  }
+
+  beforeEach(() => {
+    pipeline.preparePhoto.mockReset();
+    pipeline.uploadPrepared.mockReset();
+    pipeline.preparePhoto.mockImplementation(async () => ({
+      rawBlob: new Blob(["epdgz"]),
+      rawFilename: "photo.epdgz",
+      thumbnailBlob: new Blob(["jpg"]),
+      thumbFilename: "photo.jpg",
+    }));
+    pipeline.uploadPrepared.mockImplementation(async () => {});
+  });
+
+  it("asks before saving a layout change the album's photos would outlive", async () => {
+    const { setup } = await mountedWithLayout();
+    const settings = useSettingsStore();
+    stubSave(settings);
+    await setup.saveSettings();
+    expect(setup.showReorientDialog).toBe(true);
+    expect(settings.saveDeviceSettings).not.toHaveBeenCalled();
+  });
+
+  it("saves straight through when only the rotation changed", async () => {
+    const { setup, settings } = await mountedWithLayout();
+    settings.deviceSettings.displayOrientation = "landscape"; // what the frame has
+    settings.deviceSettings.displayRotationDeg = 0; // the frame has 180
+    stubSave(settings);
+    await setup.saveSettings();
+    expect(setup.showReorientDialog).toBe(false);
+    expect(settings.saveDeviceSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves straight through when the album has no photos", async () => {
+    const { setup, app } = await mountedWithLayout();
+    app.images = [];
+    const settings = useSettingsStore();
+    stubSave(settings);
+    await setup.saveSettings();
+    expect(setup.showReorientDialog).toBe(false);
+    expect(settings.saveDeviceSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("changing the layout only saves the settings and leaves the photos", async () => {
+    const { setup, fetch } = await mountedWithLayout();
+    const settings = useSettingsStore();
+    stubSave(settings);
+    await setup.saveSettings();
+    await setup.confirmLayoutChange(false);
+    expect(settings.saveDeviceSettings).toHaveBeenCalledTimes(1);
+    expect(settings.appliedOrientation).toBe("portrait");
+    expect(fetch.to("GET /api/image")).toHaveLength(0);
+    expect(setup.saveSuccess).toBe(true);
+  });
+
+  it("cancelling a layout change saves nothing", async () => {
+    const { setup } = await mountedWithLayout();
+    const settings = useSettingsStore();
+    stubSave(settings);
+    await setup.saveSettings();
+    setup.showReorientDialog = false; // Cancel
+    expect(settings.saveDeviceSettings).not.toHaveBeenCalled();
+  });
+
+  it("re-photos re-dithers the album from the originals the frame keeps", async () => {
+    const { setup, fetch } = await mountedWithLayout();
+    stubSave(useSettingsStore());
+    await setup.saveSettings();
+    await setup.confirmLayoutChange(true);
+
+    // every photo's original is fetched, and the photo goes back under its name
+    expect(fetch.to("GET /api/image").map((c) => c.query.filepath)).toEqual([
+      "Trip/sunset_orig.jpg",
+      "Trip/beach_orig.jpg",
+    ]);
+    // beach has no stored original: it is skipped, sunset is re-processed
+    expect(pipeline.preparePhoto).toHaveBeenCalledTimes(1);
+    expect(pipeline.preparePhoto.mock.calls[0][2].baseName).toBe("sunset");
+    expect(pipeline.uploadPrepared).toHaveBeenCalledTimes(1);
+    expect(pipeline.uploadPrepared.mock.calls[0][1]).toBe("Trip");
+    expect(pipeline.uploadPrepared.mock.calls[0][4].name).toBe("sunset_orig.jpg");
+    // the summary counts both, and the gallery shows the photos again
+    expect(setup.reorientState.summary).toMatchObject({ total: 2, reprocessed: 1, skipped: 1 });
+    expect(fetch.to("GET /api/images")[0].query).toEqual({ album: "Trip" });
+  });
+
+  it("shows the photo it is on while the album is re-processed", async () => {
+    vi.useRealTimers();
+    // the first photo's original is held up, so the page can be seen mid-batch
+    let release;
+    let calls = 0;
+    const { setup } = await mounted({
+      "PATCH /api/config": { status: "success" },
+      "GET /api/image": () => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise((resolve) => {
+            release = () => resolve(textResponse("jpg-bytes", 200, "image/jpeg"));
+          });
+        }
+        return Promise.resolve(textResponse("jpg-bytes", 200, "image/jpeg"));
+      },
+      "GET /api/images": [],
+    });
+    const settings = useSettingsStore();
+    settings.deviceSettingsLoaded = true;
+    settings.processingLoaded = true;
+    settings.appliedOrientation = "landscape";
+    settings.deviceSettings.displayOrientation = "portrait";
+    const app = useAppStore();
+    app.selectedAlbum = "Trip";
+    app.images = PHOTOS;
+    stubSave(settings);
+    await flushPromises();
+
+    await setup.saveSettings();
+    const saving = setup.confirmLayoutChange(true);
+    await vi.waitFor(() => {
+      expect(setup.reorientState).toMatchObject({ done: 1, total: 2 });
+      expect(release).toBeTypeOf("function");
+    });
+    release();
+    await saving;
+    expect(setup.reorientState.summary).toMatchObject({ reprocessed: 2, skipped: 0 });
   });
 });
 

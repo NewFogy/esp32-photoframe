@@ -24,6 +24,8 @@ import {
   zoneForRule,
 } from "../utils/timezone";
 import { looksLikeConfigExport, settingsNotTakenIn } from "../utils/configImport";
+import { buildUploadContext } from "../utils/uploadContext.js";
+import { reprocessAlbumPhotos } from "../utils/reprocess.js";
 
 const settingsStore = useSettingsStore();
 const appStore = useAppStore();
@@ -260,6 +262,25 @@ const showImportDialog = ref(false);
 const importData = ref(null);
 const importFileName = ref("");
 
+// The layout the page is about to save differs from the one the frame has:
+// the selected album's photos were dithered for the old one and will look
+// wrong until they are re-processed. A rotation change alone needs nothing —
+// the stored photos adapt at display time.
+const orientationChanged = computed(
+  () => settingsStore.deviceSettings.displayOrientation !== settingsStore.appliedOrientation
+);
+const showReorientDialog = ref(false);
+
+// What re-dithering the album's photos is doing: which photo it is on, then
+// the summary of how the batch went
+const reorientState = ref(null);
+const reorientOpen = computed({
+  get: () => reorientState.value !== null,
+  set: (value) => {
+    if (!value) reorientState.value = null;
+  },
+});
+
 async function exportConfig() {
   try {
     const [configRes, processingRes, paletteRes, systemInfoRes] = await Promise.all([
@@ -489,6 +510,21 @@ async function performImport() {
 }
 
 async function saveSettings() {
+  // A layout change leaves the selected album's photos stale: ask before
+  // saving, and offer to re-dither them from the originals the frame keeps
+  if (orientationChanged.value && appStore.currentAlbumImages.length > 0) {
+    showReorientDialog.value = true;
+    return;
+  }
+  await performSave({ reprocess: false });
+}
+
+async function confirmLayoutChange(reprocess) {
+  showReorientDialog.value = false;
+  await performSave({ reprocess });
+}
+
+async function performSave({ reprocess }) {
   saving.value = true;
 
   // Save processing settings first, then device settings. Not in parallel: the
@@ -507,12 +543,48 @@ async function saveSettings() {
 
     // Refresh device time in case timezone changed
     await fetchDeviceTime();
+
+    // The frame has the new layout now: dither the album's photos to match
+    if (reprocess) await reprocessAlbum();
   } else {
     // Show error message
     saveError.value = true;
     saveSuccess.value = false;
     saveMessage.value = deviceResult.message || "Failed to save settings";
     setTimeout(() => (saveError.value = false), 5000);
+  }
+}
+
+// Re-dither every photo of the selected album from its stored original, with
+// the settings just saved (the store's appliedOrientation is the new layout)
+async function reprocessAlbum() {
+  const album = appStore.selectedAlbum;
+  const photos = [...appStore.currentAlbumImages];
+  reorientState.value = { done: 0, total: photos.length };
+  try {
+    const context = await buildUploadContext(appStore, settingsStore);
+    const summary = await reprocessAlbumPhotos({
+      album,
+      photos,
+      context,
+      onProgress: (done, total) => {
+        reorientState.value = { done, total };
+      },
+    });
+    reorientState.value = { summary };
+    // The photos were replaced: show the new ones and the storage they use
+    appStore.loadImages(album);
+    appStore.loadSystemInfo();
+  } catch (error) {
+    reorientState.value = {
+      summary: {
+        total: photos.length,
+        reprocessed: 0,
+        skipped: 0,
+        failed: [],
+        blocked: error?.message || "Could not re-process the photos.",
+      },
+    };
   }
 }
 
@@ -1328,6 +1400,99 @@ async function performFactoryReset() {
           <v-spacer />
           <v-btn variant="text" @click="showImportDialog = false">Cancel</v-btn>
           <v-btn color="primary" variant="flat" @click="performImport"> Import </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Layout change: the album's photos were dithered for the old layout.
+         Wide enough for the three actions on one line; they wrap on a phone -->
+    <v-dialog v-model="showReorientDialog" max-width="600">
+      <v-card>
+        <v-card-title>
+          <v-icon icon="mdi-screen-rotation" class="mr-2" />
+          Change the layout?
+        </v-card-title>
+        <v-card-text>
+          <div class="text-body-1 mb-3">
+            The photos in "{{ appStore.selectedAlbum }}" were made for the
+            {{ settingsStore.appliedOrientation }} layout. After the change they
+            can be re-processed to match the
+            {{ settingsStore.deviceSettings.displayOrientation }} layout: every
+            photo is dithered again from the original the frame keeps beside it.
+          </div>
+          <div class="text-body-2 text-medium-emphasis">
+            Photos without a stored original are skipped and stay in the old
+            layout.
+          </div>
+        </v-card-text>
+        <v-card-actions class="flex-wrap">
+          <v-btn variant="text" @click="showReorientDialog = false">Cancel</v-btn>
+          <v-btn variant="text" @click="confirmLayoutChange(false)">
+            Change layout only
+          </v-btn>
+          <v-btn color="primary" @click="confirmLayoutChange(true)">
+            Change layout &amp; re-photos
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Re-dithering the album's photos for the new layout -->
+    <v-dialog v-model="reorientOpen" max-width="500" persistent>
+      <v-card>
+        <v-card-title>
+          <v-icon icon="mdi-image-refresh" class="mr-2" />
+          Re-processing {{ appStore.selectedAlbum }}'s photos
+        </v-card-title>
+        <v-card-text>
+          <template v-if="reorientState.summary">
+            <div v-if="reorientState.summary.blocked" class="text-body-1">
+              The photos could not be re-processed:
+              {{ reorientState.summary.blocked }}
+            </div>
+            <template v-else>
+              <div class="text-body-1 mb-1">
+                Re-processed {{ reorientState.summary.reprocessed }} of
+                {{ reorientState.summary.total }}
+                {{ reorientState.summary.total === 1 ? "photo" : "photos" }}.
+              </div>
+              <div
+                v-if="reorientState.summary.skipped"
+                class="text-body-2 text-medium-emphasis"
+              >
+                Skipped {{ reorientState.summary.skipped }}
+                {{ reorientState.summary.skipped === 1 ? "photo" : "photos" }}
+                without a stored original — they stay in the old layout.
+              </div>
+              <div v-if="reorientState.summary.failed.length" class="text-body-2 text-error mt-2">
+                <div>
+                  {{ reorientState.summary.failed.length }} could not be re-processed:
+                </div>
+                <ul class="pl-4 mt-1">
+                  <li v-for="failure in reorientState.summary.failed" :key="failure.name">
+                    {{ failure.name }}: {{ failure.message }}
+                  </li>
+                </ul>
+              </div>
+            </template>
+          </template>
+          <template v-else>
+            <div class="text-body-1 mb-3">
+              Re-processing photo {{ reorientState.done }} of {{ reorientState.total }}…
+            </div>
+            <v-progress-linear
+              :model-value="
+                reorientState.total ? (reorientState.done / reorientState.total) * 100 : 0
+              "
+              height="8"
+              rounded
+              color="primary"
+            />
+          </template>
+        </v-card-text>
+        <v-card-actions v-if="reorientState.summary">
+          <v-spacer />
+          <v-btn color="primary" @click="reorientState = null">Done</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
