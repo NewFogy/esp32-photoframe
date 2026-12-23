@@ -566,7 +566,7 @@ export function createMockFrame({ profile = "e1002" } = {}) {
       if (!url.search) throw new HttpError(400, "Missing album name");
       const name = url.searchParams.get("name");
       if (name === null) throw new HttpError(400, "Missing album name parameter");
-      if (!albumNameValid(name) || name === "Default") {
+      if (!albumNameValid(name)) {
         throw new HttpError(400, "Invalid album name");
       }
       if (!state.albums[name]) throw new HttpError(500, "Failed to delete album");

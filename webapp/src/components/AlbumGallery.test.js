@@ -62,13 +62,30 @@ describe("AlbumGallery", () => {
     expect(wrapper.find(".edit-dialog-stub").text()).toBe("raw.epdgz");
   });
 
-  it("lists Default first and offers no delete for it", async () => {
+  it("lists Default first and offers delete for every album", async () => {
     const { wrapper } = mounted();
     await flushPromises();
     const chips = wrapper.findAll(".album-chip");
     expect(chips.map((c) => c.find(".album-name").text())).toEqual(["Default", "Trips & Hikes"]);
-    expect(chips[0].findAll("button")).toHaveLength(0);
+    expect(chips[0].findAll("button")).toHaveLength(1);
     expect(chips[1].findAll("button")).toHaveLength(1);
+  });
+
+  it("deletes the Default album like any other, with its pictures", async () => {
+    const { wrapper, fetch } = mounted({
+      "DELETE /api/albums": { status: "success" },
+      "GET /api/albums": [],
+      "GET /api/system-info": { sdcard_inserted: true },
+      "GET /api/images": [],
+    });
+    await flushPromises();
+    await wrapper.findAll(".album-chip")[0].find("button").trigger("click");
+    await flushPromises();
+    expect(document.body.textContent).toContain('delete "Default"');
+    expect(document.body.textContent).toContain("delete all images");
+    buttonNamed("Delete").click();
+    await flushPromises();
+    expect(fetch.to("DELETE /api/albums")[0].query).toEqual({ name: "Default" });
   });
 
   it("says which albums are on display and which are in storage", async () => {

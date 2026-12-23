@@ -268,3 +268,18 @@ test.describe("4-level gray board @mock", () => {
     expect(levels.has(15)).toBe(true);
   });
 });
+
+test.describe("album choice defaults @mock", () => {
+  test.use({
+    framePatch: { albums: { Default: { enabled: false }, Vacation: { enabled: true } } },
+  });
+
+  test("defaults to an album that is on display", async ({ page }) => {
+    await openApp(page);
+    // The gallery and the upload box both follow the album the frame shows
+    await expect(page.locator("h3")).toHaveText("Vacation");
+    await expect(page.getByRole("combobox", { name: "Add photos to album" })).toHaveValue(
+      "Vacation (On display)"
+    );
+  });
+});

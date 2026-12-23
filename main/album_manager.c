@@ -70,12 +70,36 @@ esp_err_t album_manager_ensure_default_album(void)
              DEFAULT_ALBUM_NAME);
 
     struct stat st;
-    if (stat(default_album_path, &st) != 0) {
-        ESP_LOGI(TAG, "Creating default album: %s", default_album_path);
-        if (mkdir(default_album_path, 0775) != 0) {
-            ESP_LOGE(TAG, "Failed to create default album directory");
-            return ESP_FAIL;
+    if (stat(default_album_path, &st) == 0) {
+        return ESP_OK;
+    }
+
+    // The Default album is deletable like any other, so it is only (re)created
+    // when no album directories remain under the images folder: a frame whose
+    // owner deleted Default while keeping other albums must not see it
+    // resurrected at the next boot. A first boot — an empty or missing images
+    // folder — still gets one. The scan is the one list_albums() uses:
+    // subdirectories that do not start with '.'.
+    DIR *dir = opendir(IMAGE_DIRECTORY);
+    bool has_album = false;
+    if (dir) {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL) {
+            if (entry->d_type == DT_DIR && entry->d_name[0] != '.') {
+                has_album = true;
+                break;
+            }
         }
+        closedir(dir);
+    }
+    if (has_album) {
+        return ESP_OK;
+    }
+
+    ESP_LOGI(TAG, "Creating default album: %s", default_album_path);
+    if (mkdir(default_album_path, 0775) != 0) {
+        ESP_LOGE(TAG, "Failed to create default album directory");
+        return ESP_FAIL;
     }
 
     return ESP_OK;
@@ -172,11 +196,6 @@ esp_err_t album_manager_create_album(const char *album_name)
 esp_err_t album_manager_delete_album(const char *album_name)
 {
     if (!album_name_is_valid(album_name)) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    if (strcmp(album_name, DEFAULT_ALBUM_NAME) == 0) {
-        ESP_LOGE(TAG, "Cannot delete default album");
         return ESP_ERR_INVALID_ARG;
     }
 

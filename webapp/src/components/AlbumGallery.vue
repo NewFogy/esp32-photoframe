@@ -149,7 +149,6 @@ function getThumbnailUrl(image) {
             >{{ album.enabled ? "On display" : "Storage" }}</span
           >
           <v-btn
-            v-if="album.name !== 'Default'"
             icon
             size="x-small"
             variant="text"

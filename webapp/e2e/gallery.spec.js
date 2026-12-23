@@ -83,8 +83,8 @@ test.describe("albums and gallery @mock", () => {
     await expect.poll(async () => (await mock.state()).albums.Default.enabled).toBe(false);
   });
 
-  test("offers no delete for the Default album", async ({ page }) => {
-    await expect(albumChip(page, "Default").getByRole("button")).toHaveCount(0);
+  test("offers delete for every album, Default included", async ({ page }) => {
+    await expect(albumChip(page, "Default").getByRole("button")).toHaveCount(1);
     await expect(albumChip(page, "Vacation").getByRole("button")).toHaveCount(1);
   });
 
@@ -100,6 +100,22 @@ test.describe("albums and gallery @mock", () => {
     await expect(page.locator(".album-name")).toHaveText(["Default"]);
     await expect(page.locator("h3")).toHaveText("Default");
     expect((await mock.state()).albums.Vacation).toBeUndefined();
+  });
+
+  test("deletes the Default album and falls to the first album that remains", async ({
+    page,
+    mock,
+  }) => {
+    await albumChip(page, "Default").getByRole("button").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText('delete "Default"');
+    await dialog.getByRole("button", { name: "Delete" }).click();
+
+    await expect(page.locator(".album-name")).toHaveText(["Vacation"]);
+    // the first album that remains takes over, on display or not
+    await expect(page.locator("h3")).toHaveText("Vacation");
+    await expect(page.getByText("mountain.png")).toBeVisible();
+    expect((await mock.state()).albums.Default).toBeUndefined();
   });
 
   test("cancelling the album delete keeps it", async ({ page, mock }) => {

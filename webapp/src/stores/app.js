@@ -5,6 +5,11 @@ import { grayLevelsOf, isGrayDisplayType } from "../utils/displayType";
 export const useAppStore = defineStore("app", () => {
   // State
   const albums = ref([]);
+  // The album the owner picked themselves (in the gallery or the upload
+  // selector). It stays selected while the frame has it; the page's own choice
+  // ("Default", or the first album the frame shows) is revisited whenever the
+  // album list changes.
+  const albumSelectionOwned = ref(false);
   const selectedAlbum = ref("Default");
   const images = ref([]);
   const battery = ref({
@@ -85,20 +90,45 @@ export const useAppStore = defineStore("app", () => {
     try {
       if (!systemInfo.value.sdcard_inserted && !systemInfo.value.has_flash_storage) {
         albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
-        return;
+      } else {
+        const response = await fetch(`${API_BASE}/api/albums`);
+        if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+          albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
+        } else {
+          albums.value = await response.json();
+        }
       }
-      const response = await fetch(`${API_BASE}/api/albums`);
-      if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
-        albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
-        return;
-      }
-      albums.value = await response.json();
     } catch (error) {
       console.log("Failed to load albums (standalone mode):", error);
       albums.value = [{ name: "Default", enabled: true, image_count: 0 }];
     } finally {
       loading.value.albums = false;
     }
+    // The page points at an album the frame has: the owner's pick while it
+    // stands, else the first one on display, else Default
+    if (ensureAlbumSelection()) {
+      await loadImages(selectedAlbum.value);
+    }
+  }
+
+  // Point the page at an album after the list changed: an album the owner
+  // picked stays while the frame has it, and so does a choice the page itself
+  // made that is still there; otherwise the frame's first "On display" album,
+  // or "Default" — which the frame makes again when a photo is uploaded to it
+  // — when it shows none. True when the selection moved, so the caller shows
+  // the new album's photos.
+  function ensureAlbumSelection() {
+    if (albumSelectionOwned.value) {
+      if (albums.value.some((a) => a.name === selectedAlbum.value)) return false;
+      albumSelectionOwned.value = false;
+    } else if (selectedAlbum.value !== "Default") {
+      return false;
+    }
+    const shown = sortedAlbums.value.find((a) => a.enabled);
+    const next = shown ? shown.name : "Default";
+    if (next === selectedAlbum.value) return false;
+    selectedAlbum.value = next;
+    return true;
   }
 
   async function loadImages(albumName) {
@@ -124,6 +154,8 @@ export const useAppStore = defineStore("app", () => {
 
   function selectAlbum(albumName) {
     selectedAlbum.value = albumName;
+    // An owner's choice: the page keeps it while the frame has the album
+    albumSelectionOwned.value = true;
     loadImages(albumName);
   }
 
@@ -169,10 +201,18 @@ export const useAppStore = defineStore("app", () => {
         method: "DELETE",
       });
       if (response.ok) {
+        const wasSelected = selectedAlbum.value === albumName;
         await loadAlbums();
         await loadSystemInfo();
-        if (selectedAlbum.value === albumName) {
-          selectAlbum("Default");
+        if (wasSelected) {
+          // The album the page was pointing at is gone: the first album that
+          // remains takes over — or Default, which the frame makes again when
+          // a photo is uploaded to it, when none do
+          const remaining = sortedAlbums.value[0]?.name ?? "Default";
+          if (remaining !== selectedAlbum.value) {
+            selectedAlbum.value = remaining;
+            await loadImages(remaining);
+          }
         }
         return true;
       }

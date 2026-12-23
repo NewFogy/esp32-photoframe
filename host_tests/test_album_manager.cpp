@@ -212,10 +212,55 @@ TEST_F(AlbumManagerTest, DeleteAlbumRemovesItsFilesAndDisablesIt)
 TEST_F(AlbumManagerTest, DeleteAlbumRefusals)
 {
     Boot();
-    EXPECT_EQ(album_manager_delete_album(DEFAULT_ALBUM_NAME), ESP_ERR_INVALID_ARG);
-    EXPECT_TRUE(album_manager_album_exists(DEFAULT_ALBUM_NAME));
     EXPECT_EQ(album_manager_delete_album(".."), ESP_ERR_INVALID_ARG);
     EXPECT_EQ(album_manager_delete_album("Missing"), ESP_ERR_NOT_FOUND);
+}
+
+// The Default album is deletable like any other: its files go, it leaves the
+// enabled list, and the directory is removed
+TEST_F(AlbumManagerTest, DeleteDefaultAlbumRemovesItsFilesAndDisablesIt)
+{
+    Boot();
+    ASSERT_EQ(album_manager_create_album("Trip"), ESP_OK);
+    ASSERT_EQ(album_manager_set_album_enabled("Trip", true), ESP_OK);
+    std::string album = std::string(IMAGE_DIRECTORY) + "/" + DEFAULT_ALBUM_NAME;
+    std::ofstream(album + "/a.png") << "png";
+    std::ofstream(album + "/a.jpg") << "jpg";
+
+    EXPECT_EQ(album_manager_delete_album(DEFAULT_ALBUM_NAME), ESP_OK);
+    EXPECT_FALSE(IsDir(album));
+    EXPECT_EQ(Enabled(), (std::vector<std::string>{"Trip"}));
+    EXPECT_EQ(StoredList(), "Trip");
+}
+
+// A deleted Default album stays deleted across a reboot while other albums
+// remain: init only (re)creates it when no album directory is left
+TEST_F(AlbumManagerTest, BootKeepsTheDefaultAlbumDeletedWhileOthersRemain)
+{
+    Boot();
+    MakeAlbum("Holiday");
+    ASSERT_EQ(album_manager_delete_album(DEFAULT_ALBUM_NAME), ESP_OK);
+
+    // A second boot with the list the deletion saved (empty: Default was the
+    // only enabled album)
+    ASSERT_EQ(album_manager_init(), ESP_OK);
+    EXPECT_FALSE(IsDir(std::string(IMAGE_DIRECTORY) + "/" + DEFAULT_ALBUM_NAME));
+    EXPECT_EQ(Listed(), (std::vector<std::string>{"Holiday"}));
+    EXPECT_EQ(Enabled(), std::vector<std::string>{});
+}
+
+// An empty images folder still gets the Default album at boot: a first boot,
+// or after the owner deleted the only album
+TEST_F(AlbumManagerTest, BootRecreatesTheDefaultAlbumWhenNoAlbumRemains)
+{
+    Boot();
+    ASSERT_EQ(album_manager_delete_album(DEFAULT_ALBUM_NAME), ESP_OK);
+
+    ASSERT_EQ(album_manager_init(), ESP_OK);
+    EXPECT_TRUE(IsDir(std::string(IMAGE_DIRECTORY) + "/" + DEFAULT_ALBUM_NAME));
+    EXPECT_EQ(Listed(), (std::vector<std::string>{DEFAULT_ALBUM_NAME}));
+    EXPECT_EQ(Enabled(), (std::vector<std::string>{DEFAULT_ALBUM_NAME}));
+    EXPECT_EQ(StoredList(), DEFAULT_ALBUM_NAME);
 }
 
 TEST_F(AlbumManagerTest, DeleteAlbumReportsANonEmptySubdirectory)

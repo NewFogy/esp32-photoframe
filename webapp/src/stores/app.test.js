@@ -44,6 +44,57 @@ describe("sortedAlbums", () => {
   });
 });
 
+describe("album selection", () => {
+  it("defaults to the first album on display once the albums load", async () => {
+    const { store } = storeWith({
+      "GET /api/albums": [
+        { name: "Default", enabled: false },
+        { name: "Trip", enabled: true },
+      ],
+      "GET /api/images": [],
+    });
+    await store.loadAlbums();
+    expect(store.selectedAlbum).toBe("Trip");
+  });
+
+  it("falls back to Default when no album is on display", async () => {
+    const { store } = storeWith({
+      "GET /api/albums": [{ name: "Trip", enabled: false }],
+      "GET /api/images": [],
+    });
+    await store.loadAlbums();
+    expect(store.selectedAlbum).toBe("Default");
+  });
+
+  it("keeps an album the owner picked, even when another is on display", async () => {
+    const { store } = storeWith({
+      "GET /api/albums": [
+        { name: "Default", enabled: true },
+        { name: "Trip", enabled: true },
+      ],
+      "GET /api/images": [],
+    });
+    store.selectAlbum("Trip");
+    await store.loadAlbums();
+    expect(store.selectedAlbum).toBe("Trip");
+  });
+
+  it("falls back when the album the owner picked is gone", async () => {
+    let albums = [
+      { name: "Default", enabled: false },
+      { name: "Trip", enabled: false },
+    ];
+    const { store } = storeWith({
+      "GET /api/albums": () => albums,
+      "GET /api/images": [],
+    });
+    store.selectAlbum("Trip");
+    albums = [{ name: "Beach", enabled: true }];
+    await store.loadAlbums();
+    expect(store.selectedAlbum).toBe("Beach");
+  });
+});
+
 describe("loadBatteryStatus", () => {
   it("maps the frame's fields", async () => {
     const { store } = storeWith({
@@ -172,6 +223,44 @@ describe("album changes", () => {
     expect(fetch.to("DELETE /api/albums")[0].query).toEqual({ name: "Old Trip" });
     expect(store.selectedAlbum).toBe("Default");
     expect(store.systemInfo.storage_used).toBe(1);
+  });
+
+  it("deleting the selected album selects the first album that remains", async () => {
+    let albums = [
+      { name: "Default", enabled: true },
+      { name: "Beach", enabled: false },
+    ];
+    const { store } = storeWith({
+      "DELETE /api/albums": (req) => {
+        albums = albums.filter((a) => a.name !== req.query.name);
+        return { status: "success" };
+      },
+      "GET /api/albums": () => albums,
+      "GET /api/system-info": SD_INFO,
+      "GET /api/images": [],
+    });
+    store.selectedAlbum = "Default";
+    expect(await store.deleteAlbum("Default")).toBe(true);
+    expect(store.selectedAlbum).toBe("Beach");
+  });
+
+  it("leaves a valid empty state when the last album is deleted", async () => {
+    let albums = [{ name: "Only", enabled: true }];
+    const { store } = storeWith({
+      "DELETE /api/albums": (req) => {
+        albums = albums.filter((a) => a.name !== req.query.name);
+        return { status: "success" };
+      },
+      "GET /api/albums": () => albums,
+      "GET /api/system-info": SD_INFO,
+      "GET /api/images": [],
+    });
+    store.selectedAlbum = "Only";
+    expect(await store.deleteAlbum("Only")).toBe(true);
+    expect(store.albums).toEqual([]);
+    // Default: the frame makes it again when a photo is uploaded to it
+    expect(store.selectedAlbum).toBe("Default");
+    expect(store.images).toEqual([]);
   });
 
   it("deleting another album keeps the selection", async () => {

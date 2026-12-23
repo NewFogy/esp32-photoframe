@@ -34,7 +34,9 @@ onMounted(async () => {
     settingsStore.loadPalette(),
   ]);
   if (unmounted) return;
-  appStore.selectAlbum("Default");
+  // The albums loaded and the page points at one (the first the frame shows,
+  // unless an album was picked): show its photos
+  appStore.loadImages(appStore.selectedAlbum);
 
   // Refresh battery every 30s
   batteryInterval = setInterval(() => appStore.loadBatteryStatus(), 30000);
