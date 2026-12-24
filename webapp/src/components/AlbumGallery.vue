@@ -1,9 +1,10 @@
 <script setup>
-import { ref } from "vue";
-import { useAppStore } from "../stores";
+import { computed, ref } from "vue";
+import { useAppStore, useSettingsStore } from "../stores";
 import PhotoEditDialog from "./PhotoEditDialog.vue";
 
 const appStore = useAppStore();
+const settingsStore = useSettingsStore();
 
 const newAlbumDialog = ref(false);
 const newAlbumName = ref("");
@@ -100,6 +101,26 @@ function onEdited() {
 function getThumbnailUrl(image) {
   return `/api/image?filepath=${encodeURIComponent(image.album + "/" + image.thumbnail)}`;
 }
+
+// The shape and turn the frame's current settings put on a photo, so the
+// gallery shows how each one would appear on the panel rather than how the
+// camera happened to hold it. The orientation setting swaps the panel's sides
+// when it differs from the panel's native one - the firmware turns the picture
+// the same way (image_processor.c) - and the framing setting decides whether
+// the picture fills the display or is letterboxed in it. The dithered picture
+// is not decoded: the original is cropped and turned the way the frame would.
+const previewAspect = computed(() => {
+  const { width, height } = appStore.systemInfo;
+  if (!width || !height) return 1;
+  const nativeIsLandscape = width > height;
+  const orientIsLandscape = settingsStore.appliedOrientation === "landscape";
+  return nativeIsLandscape !== orientIsLandscape ? height / width : width / height;
+});
+const previewFill = computed(() => settingsStore.params.scaleMode !== "fit");
+// The rotation setting of 180 turns the picture around inside the frame so the
+// panel's mounting shows it upright; at 0 the panel shows it upside down, and
+// the preview turns with it rather than hiding a wrong setting.
+const previewFlipped = computed(() => settingsStore.deviceSettings.displayRotationDeg % 360 === 0);
 </script>
 
 <template>
@@ -191,9 +212,10 @@ function getThumbnailUrl(image) {
                 v-if="image.thumbnail"
                 :src="getThumbnailUrl(image)"
                 :alt="image.filename"
-                aspect-ratio="1"
-                contain
+                :aspect-ratio="previewAspect"
+                :cover="previewFill"
                 class="cursor-pointer bg-grey-lighten-3"
+                :class="{ 'thumb-flipped': previewFlipped }"
                 @click="confirmDisplayImage(image)"
               >
                 <template #placeholder>
@@ -205,7 +227,7 @@ function getThumbnailUrl(image) {
               <div
                 v-else
                 class="d-flex flex-column align-center justify-center cursor-pointer bg-grey-lighten-3 pa-2"
-                style="aspect-ratio: 1"
+                :style="{ aspectRatio: previewAspect }"
                 @click="confirmDisplayImage(image)"
               >
                 <v-icon icon="mdi-image-outline" size="32" color="grey" />
@@ -370,6 +392,11 @@ function getThumbnailUrl(image) {
 .image-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+/* The rotation setting of 0 shows the picture upside down on the panel; the
+   preview turns with it (the class lands on VImg's root, the image below). */
+.thumb-flipped :deep(.v-img__img) {
+  transform: rotate(180deg);
 }
 .cursor-pointer {
   cursor: pointer;

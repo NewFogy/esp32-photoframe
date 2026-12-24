@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import AlbumGallery from "./AlbumGallery.vue";
-import { useAppStore } from "../stores";
+import { useAppStore, useSettingsStore } from "../stores";
 import { fakeFetch, textResponse } from "../test/fakeFetch.js";
 import { flushPromises, mountApp } from "../test/mount.js";
 
@@ -159,5 +159,53 @@ describe("AlbumGallery", () => {
     buttonNamed("Display").click();
     await flushPromises();
     expect(document.body.textContent).toContain("Could not show the image on the display");
+  });
+});
+
+describe("gallery previews follow the frame's display settings", () => {
+  it("crops each preview to the display's shape, filled by default", async () => {
+    const { wrapper, store } = mounted();
+    const settings = useSettingsStore();
+    settings.appliedOrientation = "landscape";
+    settings.params.scaleMode = "cover";
+    store.systemInfo = { ...store.systemInfo, width: 800, height: 480 };
+    await flushPromises();
+    // VImg keeps its shape with VResponsive's sizer, as a percent of the
+    // width: the same float arithmetic the component's ratio goes through
+    const sizer = wrapper.find(".v-img .v-responsive__sizer");
+    expect(sizer.element.style.paddingBottom).toBe(`${(1 / (800 / 480)) * 100}%`);
+    // jsdom never reports the thumbnail as intersected, so VImg does not
+    // render the <img> here; the fill setting is checked on the component
+    expect(wrapper.findComponent({ name: "VImg" }).props("cover")).toBe(true);
+  });
+
+  it("swaps the preview's shape when the orientation differs from the panel's native one", async () => {
+    const { wrapper, store } = mounted();
+    const settings = useSettingsStore();
+    settings.appliedOrientation = "portrait";
+    store.systemInfo = { ...store.systemInfo, width: 800, height: 480 };
+    await flushPromises();
+    // A portrait display on the landscape panel: 480 wide over 800 tall
+    const sizer = wrapper.find(".v-img .v-responsive__sizer");
+    expect(sizer.element.style.paddingBottom).toBe(`${(1 / (480 / 800)) * 100}%`);
+  });
+
+  it("letterboxes the preview when the framing setting says fit", async () => {
+    const { wrapper } = mounted();
+    const settings = useSettingsStore();
+    settings.params.scaleMode = "fit";
+    await flushPromises();
+    expect(wrapper.findComponent({ name: "VImg" }).props("cover")).toBe(false);
+  });
+
+  it("turns the preview with the rotation setting: upside down at 0, upright at 180", async () => {
+    const { wrapper } = mounted();
+    const settings = useSettingsStore();
+    settings.deviceSettings.displayRotationDeg = 0;
+    await flushPromises();
+    expect(wrapper.find(".v-img").classes()).toContain("thumb-flipped");
+    settings.deviceSettings.displayRotationDeg = 180;
+    await flushPromises();
+    expect(wrapper.find(".v-img").classes()).not.toContain("thumb-flipped");
   });
 });
