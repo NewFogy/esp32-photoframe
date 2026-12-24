@@ -21,6 +21,7 @@ export const useAppStore = defineStore("app", () => {
   const systemInfo = ref({
     width: 800,
     height: 480,
+    native_rotation_deg: 0,
     has_sdcard: false,
     sdcard_inserted: false,
     has_flash_storage: false,

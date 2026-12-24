@@ -2090,6 +2090,12 @@ static esp_err_t system_info_handler(httpd_req_t *req)
     }
     cJSON_AddNumberToObject(response, "width", BOARD_HAL_DISPLAY_WIDTH);
     cJSON_AddNumberToObject(response, "height", BOARD_HAL_DISPLAY_HEIGHT);
+    // The turn this board's panel needs to show a picture the right way up: the
+    // PhotoPainter's panel is wired upside down (180), most boards need none
+    // (0). The settings menu offers it as "0°" and keeps storing the panel's
+    // own value, so the menu reads the way the picture comes out, not the way
+    // the panel is wired.
+    cJSON_AddNumberToObject(response, "native_rotation_deg", BOARD_HAL_DISPLAY_ROTATION_DEG);
     cJSON_AddStringToObject(response, "board_name", BOARD_HAL_NAME);
     cJSON_AddStringToObject(response, "display_type", BOARD_HAL_DISPLAY_TYPE);
     panel_store_add_json(response);

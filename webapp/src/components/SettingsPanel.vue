@@ -219,13 +219,20 @@ const orientationOptions = computed(() => {
   ];
 });
 
-// 90/270 would swap the panel's logical dimensions, which the streaming
-// pipeline and dimensionless .epdgz payloads can't represent; portrait
-// mounting is handled by the orientation setting instead
-const rotationOptions = [
-  { title: "0°", value: 0 },
-  { title: "180°", value: 180 },
-];
+// The menu speaks the viewer's language, not the panel's wiring: "0°" is the
+// turn that keeps a picture upright, so it maps to whichever rotation this
+// board's panel needs for that (the PhotoPainter's is 180°, most boards' is
+// 0°), and the frame keeps storing the panel's own value underneath. 90/270
+// would swap the panel's logical dimensions, which the streaming pipeline and
+// dimensionless .epdgz payloads can't represent; portrait mounting is handled
+// by the orientation setting instead.
+const rotationOptions = computed(() => {
+  const native = appStore.systemInfo.native_rotation_deg ?? 0;
+  return [
+    { title: "0°", value: native },
+    { title: "180°", value: (native + 180) % 360 },
+  ];
+});
 
 const rotationModeOptions = computed(() => {
   const options = [{ title: "URL - Fetch image from URL", value: "url" }];
@@ -687,7 +694,7 @@ async function performFactoryReset() {
                   item-title="title"
                   item-value="value"
                   label="Display Rotation (deg)"
-                  hint="How the panel is wired, not how the frame is mounted: some boards have the panel upside down (the PhotoPainter does), so pictures are turned to meet it. The right value is already set for your board — change it only if every picture is upside down."
+                  hint="0° shows pictures the right way up on the frame. It is already set correctly for your board — choose 180° only if every picture appears upside down."
                   persistent-hint
                   variant="outlined"
                 />
@@ -1415,21 +1422,17 @@ async function performFactoryReset() {
         <v-card-text>
           <div class="text-body-1 mb-3">
             The photos in "{{ appStore.selectedAlbum }}" were made for the
-            {{ settingsStore.appliedOrientation }} layout. After the change they
-            can be re-processed to match the
-            {{ settingsStore.deviceSettings.displayOrientation }} layout: every
-            photo is dithered again from the original the frame keeps beside it.
+            {{ settingsStore.appliedOrientation }} layout. After the change they can be re-processed
+            to match the {{ settingsStore.deviceSettings.displayOrientation }} layout: every photo
+            is dithered again from the original the frame keeps beside it.
           </div>
           <div class="text-body-2 text-medium-emphasis">
-            Photos without a stored original are skipped and stay in the old
-            layout.
+            Photos without a stored original are skipped and stay in the old layout.
           </div>
         </v-card-text>
         <v-card-actions class="flex-wrap">
           <v-btn variant="text" @click="showReorientDialog = false">Cancel</v-btn>
-          <v-btn variant="text" @click="confirmLayoutChange(false)">
-            Change layout only
-          </v-btn>
+          <v-btn variant="text" @click="confirmLayoutChange(false)"> Change layout only </v-btn>
           <v-btn color="primary" @click="confirmLayoutChange(true)">
             Change layout &amp; re-photos
           </v-btn>
@@ -1456,18 +1459,13 @@ async function performFactoryReset() {
                 {{ reorientState.summary.total }}
                 {{ reorientState.summary.total === 1 ? "photo" : "photos" }}.
               </div>
-              <div
-                v-if="reorientState.summary.skipped"
-                class="text-body-2 text-medium-emphasis"
-              >
+              <div v-if="reorientState.summary.skipped" class="text-body-2 text-medium-emphasis">
                 Skipped {{ reorientState.summary.skipped }}
                 {{ reorientState.summary.skipped === 1 ? "photo" : "photos" }}
                 without a stored original — they stay in the old layout.
               </div>
               <div v-if="reorientState.summary.failed.length" class="text-body-2 text-error mt-2">
-                <div>
-                  {{ reorientState.summary.failed.length }} could not be re-processed:
-                </div>
+                <div>{{ reorientState.summary.failed.length }} could not be re-processed:</div>
                 <ul class="pl-4 mt-1">
                   <li v-for="failure in reorientState.summary.failed" :key="failure.name">
                     {{ failure.name }}: {{ failure.message }}
