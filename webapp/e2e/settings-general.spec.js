@@ -165,9 +165,7 @@ test.describe("settings: General", () => {
 
     // The mock frame keeps no originals beside its photos: each is skipped,
     // and the summary says so
-    await expect(
-      page.getByText(/Skipped 2 photos without a stored original/)
-    ).toBeVisible();
+    await expect(page.getByText(/Skipped 2 photos without a stored original/)).toBeVisible();
     expect((await mock.state()).config.display_orientation).toBe("portrait");
   });
 

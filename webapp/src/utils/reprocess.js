@@ -15,9 +15,7 @@ export function photoBaseName(filename) {
 // has none (photos added before originals were kept)
 export async function fetchStoredOriginal(album, baseName, fetchFn = fetch) {
   const name = `${baseName}_orig.jpg`;
-  const response = await fetchFn(
-    `/api/image?filepath=${encodeURIComponent(`${album}/${name}`)}`
-  );
+  const response = await fetchFn(`/api/image?filepath=${encodeURIComponent(`${album}/${name}`)}`);
   if (!response.ok) return null;
   const blob = await response.blob();
   return new File([blob], name, { type: "image/jpeg" });

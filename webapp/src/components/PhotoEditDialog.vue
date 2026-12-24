@@ -8,11 +8,7 @@ import { ref, computed, watch } from "vue";
 import { useAppStore, useSettingsStore } from "../stores";
 import ImageProcessing from "./ImageProcessing.vue";
 import { buildUploadContext } from "../utils/uploadContext.js";
-import {
-  fetchStoredOriginal,
-  photoBaseName,
-  reprocessStoredPhoto,
-} from "../utils/reprocess.js";
+import { fetchStoredOriginal, photoBaseName, reprocessStoredPhoto } from "../utils/reprocess.js";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
